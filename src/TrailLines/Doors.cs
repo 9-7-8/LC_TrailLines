@@ -1,0 +1,83 @@
+using System.Collections.Generic;
+using HarmonyLib;
+using UnityEngine;
+
+namespace TrailLinesMod
+{
+    internal enum DoorKind { Main, Fire }
+
+    internal struct Spot
+    {
+        public DoorKind Kind;
+        public int Id;
+        public Vector3 Position;
+    }
+
+    /// <summary>Where the doors are. Each facility door is a pair of EntranceTeleports: the outside one
+    /// (isEntranceToBuilding) and the inside one, with the same entranceId (0 = main entrance, others = fire exits).
+    /// Remembers which door the local player last went in through (EntranceTeleport.TeleportPlayer runs only for the
+    /// player using the door).</summary>
+    internal static class Doors
+    {
+        internal static int LastEnteredId = -1;
+        static EntranceTeleport[] all;
+        static float foundAt = -999f;
+        static int foundLevel = -1;
+
+        [HarmonyPostfix, HarmonyPatch(typeof(EntranceTeleport), nameof(EntranceTeleport.TeleportPlayer))]
+        static void Used(EntranceTeleport __instance)
+        {
+            if (__instance != null && __instance.isEntranceToBuilding) LastEnteredId = __instance.entranceId;
+        }
+
+        [HarmonyPostfix, HarmonyPatch(typeof(StartOfRound), nameof(StartOfRound.ShipHasLeft))]
+        static void Left() => LastEnteredId = -1;
+
+        static void Refresh()
+        {
+            int level = StartOfRound.Instance != null ? StartOfRound.Instance.currentLevelID : -1;
+            bool stale = all == null || level != foundLevel || Time.time - foundAt > 10f;
+            if (!stale) foreach (var d in all) if (d == null) { stale = true; break; }
+            if (!stale) return;
+            all = Object.FindObjectsOfType<EntranceTeleport>();
+            foundLevel = level;
+            foundAt = Time.time;
+        }
+
+        /// <summary>The outside doors (outside = true) or the inside ones.</summary>
+        internal static List<Spot> Get(bool outside)
+        {
+            Refresh();
+            var list = new List<Spot>();
+            foreach (var d in all)
+            {
+                if (d == null || d.isEntranceToBuilding != outside) continue;
+                var pos = d.entrancePoint != null ? d.entrancePoint.position : d.transform.position;
+                list.Add(new Spot { Kind = d.entranceId == 0 ? DoorKind.Main : DoorKind.Fire, Id = d.entranceId, Position = pos });
+            }
+            return list;
+        }
+
+        /// <summary>The ship's door, outside, or null before landing.</summary>
+        internal static Vector3? ShipDoor()
+        {
+            var sor = StartOfRound.Instance;
+            if (sor == null) return null;
+            var t = sor.shipDoorNode != null ? sor.shipDoorNode : sor.outsideShipSpawnPosition;
+            return t != null ? t.position : (Vector3?)null;
+        }
+
+        static MineshaftElevatorController elevator;
+        /// <summary>In the mineshaft, the walking map doesn't connect the elevator's bottom and top: while you're well
+        /// below the top, a line to a door ends at the elevator's bottom instead.</summary>
+        internal static Vector3 ThroughElevator(Vector3 you, Vector3 door)
+        {
+            var rm = RoundManager.Instance;
+            if (rm == null || rm.currentDungeonType != 4) return door;
+            if (elevator == null) elevator = Object.FindObjectOfType<MineshaftElevatorController>();
+            if (elevator == null || elevator.elevatorTopPoint == null || elevator.elevatorBottomPoint == null) return door;
+            float top = elevator.elevatorTopPoint.position.y;
+            return top - you.y > 10f && door.y > top - 5f ? elevator.elevatorBottomPoint.position : door;
+        }
+    }
+}
