@@ -1,12 +1,13 @@
 # Trail Lines (LC_TrailLines)
 
-A Lethal Company (v81) BepInEx mod: press scan and glowing dotted lines on the ground show the way, for a couple of seconds, then fade.
+A Lethal Company (v81) BepInEx mod: press scan and glowing dotted lines on the ground show the way back, for a couple of seconds, then fade.
 
-- **Outside** (and from inside the ship): from the ship's door to the **main entrance** and to **each fire exit**, and from you to the main entrance.
-- **Inside the facility**: from you to the **door you came in through** (optionally to every exit).
+- **Inside the facility**: from you to the **main entrance** (green), and on from the main entrance to the **ship** (blue), so the whole way back is drawn.
+- **Outside**: from you to the **ship** (blue), and from the main entrance to the ship.
+- Off by default, each a setting: the ship to **each fire exit** (red), you to the main entrance outside, you to the door you came in through, you to every exit.
 - Outdoor lines go **around quicksand, deep water, death pits and landmines**.
 
-GUID `nine78.traillines`, Thunderstore name `Trail_Lines`, version 0.1.0 (GitHub pre-release; not on Thunderstore). No dependencies besides BepInEx. Soft: LethalConfig (every setting), LobbyCompatibility (registered as Everyone / Minor). Licence GPL-3.0. Player-facing page: [`release/README.md`](release/README.md).
+GUID `nine78.traillines`, Thunderstore name `Trail_Lines`, version 0.1.1 (GitHub pre-release; not on Thunderstore). No dependencies besides BepInEx. Soft: LethalConfig (every setting), LobbyCompatibility (registered as Everyone / Minor). Licence GPL-3.0. Player-facing page: [`release/README.md`](release/README.md).
 
 It is meant to replace indoor exit-line mods (for example ExitLineFromEnteredDoor) as well as add the outdoor lines; it is our own code and art, nothing is taken from another mod. Running both at once works but shows two lines indoors.
 
@@ -15,10 +16,10 @@ It is meant to replace indoor exit-line mods (for example ExitLineFromEnteredDoo
 ### Scan, routes, dots (`Trails.cs`)
 
 - **Scan:** a `MonoBehaviour` watches `HUDManager.playerPingingScan`; it jumps to 0.3 when the game accepts a scan (`HUDManager.PingScan_performed`), so a rising edge is one scan, from the keyboard or from a mod that scans for you. No game method is patched for this.
-- **Which lines:** from the settings and where you are. Outside: ship door (`StartOfRound.shipDoorNode`) to each outside `EntranceTeleport` (`isEntranceToBuilding`; `entranceId 0` = main, others = fire exits), and you to the main entrance unless you're at the ship (inside it, or within 20 m of its door) and the ship line is on. Inside: you to the inside `EntranceTeleport` with the id of the door you came in through, or the nearest when unknown; optionally every inside door. In the mineshaft, while you're more than 10 m below the elevator's top, a line to a door above ends at the elevator's bottom (the walking map doesn't run through the elevator).
-- **Routes are worked out one per frame** (never more than one route's cost in a frame). Lines from the ship are worked out once per landing and reused.
+- **Which lines:** from the settings and where you are. Doors are `EntranceTeleport`s (`isEntranceToBuilding` = the outside one; `entranceId 0` = main, others = fire exits); the ship is its door (`StartOfRound.shipDoorNode`). Default lines: inside, you to the inside main door, plus the main entrance's outside door to the ship (drawn outside, waiting for you when you come out); outside, the main entrance to the ship, plus you to the ship unless you're at the ship (inside it, or within 20 m of its door) or within 20 m of the main entrance (the same line). Optional lines: ship to each fire exit; you to the main entrance outside (left out at the main entrance, and at the ship while the main-to-ship line is on); inside, you to the door you came in through (the nearest when unknown) and you to every door, each door at most once. In the mineshaft, while you're more than 10 m below the elevator's top, a line to a door above ends at the elevator's bottom (the walking map doesn't run through the elevator).
+- **Routes are worked out one per frame** (never more than one route's cost in a frame). Lines between fixed points (main entrance to ship, ship to fire exits) are worked out once per landing and reused.
 - **Dots:** one quad per dot (Unity's built-in quad mesh, `HDRP/Unlit`, no shadows), every `DotSpacing` metres (spaced out further on very long lines, at most 500 per line), dropped onto the ground with a raycast (`collidersAndRoomMaskAndDefault`) because the walking map's straight segments cut through bumps, and turned to face your camera each frame. They run out from the start towards the door in 0.5 s, glow (colour times `Glow`, with a slight shimmer) for `ShowSeconds`, then dim and shrink over `FadeSeconds`, and are destroyed. A new scan replaces the lines. They're a snapshot from where you scanned.
-- **Colours** follow the stylebook: the HUD orange `#FF6A00` for the main entrance, warning red for fire exits; both settings.
+- **Colours** go by where a line leads: every line to the main entrance green `#1EFF00` (the game's terminal green), every line to the ship blue `#4FB8FF` (a light blue, because a deep blue all but disappears on dark moons), every line to a fire exit red `#FF1A1A` (the stylebook's alert red). All three are settings; the dots keep their glow.
 
 ### Routes that avoid hazards (`Router.cs`, `Hazards.cs`)
 
@@ -27,7 +28,8 @@ The game's walking map (Unity NavMesh) doesn't mark quicksand: rain's quicksand 
 1. **Water area cost:** when the NavMesh has a "Water" area and AvoidWater is on, every path query uses a `NavMeshQueryFilter` with that area 30 times as costly, so Unity's own search goes around water where it can (plain query as a fallback).
 2. **Hazards gathered per scan:** `QuicksandTrigger` (quicksand; outdoor water when `isWater`, counted only where it's deeper than 1.6 m below its top, because the game drowns you when your eyes are inside the water's bounds, `PlayerControllerB`: `underwaterCollider.bounds.Contains(camera)`; indoor water skipped), `KillLocalPlayer` triggers (death pits) and `Landmine`s not yet gone off, each grown by `HazardMargin`, in an 8 m grid.
 3. **Detours:** walk the path in 0.5 m steps; at the first hazard, try waypoints in two rings around it (small hazards) and steps sideways from where the path meets it (any size), snapped to the NavMesh; keep the one whose two legs cost least (length plus 30 m per metre in quicksand or deep water, 300 for a mine, 1000 for a death pit). Repeat for the next hazard (up to 10, and at most 60 ms per line). A hazard nothing goes around, or whose detour would be longer than `MaxDetour` times the direct path, is crossed the short way and not looked at again; one at your feet or at the door is ignored.
-4. **Gaps:** if the NavMesh doesn't reach the door, the line ends where walking ends, with a straight piece only when the rest is under 15 m.
+4. **Never worse than the plain path:** when the detours ran out of time or room, the game's own path (no area costs) is measured too, and kept if it touches less hazard.
+5. **Gaps:** if the NavMesh doesn't reach the door, the line ends where walking ends, with a straight piece only when the rest is under 15 m.
 
 ### Everyone needs it
 
@@ -43,17 +45,19 @@ The lines help one player find their way, so everyone in the lobby must have the
 
 ## Settings
 
-All in `nine78.traillines.cfg` and in LethalConfig; all apply at once.
+All in `nine78.traillines.cfg` and in LethalConfig; all apply at once. 0.1.1 renamed the line settings (section `Routes` became `Lines`) and the colour keys, so a 0.1.0 settings file gets the new defaults; the old keys are dropped from the file at start-up (BepInEx's orphaned entries).
 
 | Section | Setting | Default | Meaning |
 |---|---|---|---|
 | General | Enabled | true | Lines on or off. |
-| Routes | ShipToMainEntrance | true | Ship's door to the main entrance (outside / in the ship). |
-| Routes | ShipToFireExits | true | Ship's door to each fire exit. |
-| Routes | YouToMainEntrance | true | You to the main entrance, outside (left out at the ship when the ship line is on). |
-| Routes | YouToEnteredDoor | true | Inside: you to the door you came in through. |
-| Routes | YouToEveryExit | false | Inside: you to every exit. |
-| Look | MainEntranceColor / FireExitColor | FF6A00 / FF1A1A | Line colours. |
+| Lines | YouToMainEntranceInside | true | Inside: you to the main entrance. |
+| Lines | MainEntranceToShip | true | The main entrance to the ship's door (shown outside, and when you scan inside). |
+| Lines | YouToShip | true | Outside: you to the ship (left out at the ship, and near the main entrance while MainEntranceToShip is on). |
+| Lines | YouToMainEntranceOutside | false | Outside: you to the main entrance. |
+| Lines | ShipToFireExits | false | The ship's door to each fire exit. |
+| Lines | YouToEnteredDoor | false | Inside: you to the door you came in through (skipped when that's the main entrance and YouToMainEntranceInside is on). |
+| Lines | YouToEveryExit | false | Inside: you to every exit. |
+| Look | MainEntranceLineColor / ShipLineColor / FireExitLineColor | 1EFF00 / 4FB8FF / FF1A1A | Line colours: to the main entrance, to the ship, to a fire exit. |
 | Look | ShowSeconds / FadeSeconds | 3 / 1.2 | Time at full glow, and the fade. |
 | Look | DotSize / DotSpacing / Glow | 0.1 / 0.9 / 1 | Dot size and gap in metres, brightness. |
 | Safety | AvoidQuicksand / AvoidWater / AvoidDeathPits / AvoidMines | true | What lines go around. |
@@ -69,7 +73,13 @@ All in `nine78.traillines.cfg` and in LethalConfig; all apply at once.
 
 ## Testing
 
-Game v81, 2026-12-06, automated runs on one laptop, each with Modpack Builder's Core essentials, LobbyCompatibility and Blame Finder (full table: [TESTING.md](TESTING.md)):
+**0.1.1** (2026-12-06 night; same setup, Modpack Harmonizer 0.1.18):
+
+- **Solo, March in rain**, starting from a 0.1.0 settings file (moved to the new defaults): 73 routes, 3,110 m in hazards on the plain paths -> 1,088 m on the lines; in the ship only the main-entrance-to-ship line, outside you to the ship + main entrance to the ship, inside you to the main entrance + main entrance to the ship, colours green / blue / red. 15 of 15. (Run 1 failed: the test stood the player in the lake, and two fire exit lines touched 3 m more hazard than the plain path; both fixed.)
+- **Two game copies over LAN (Vow, rain)**: 15 of 15 on each side, 0 host/client differences.
+- Screenshots in `docs/` (from that March run).
+
+**0.1.0**: game v81, 2026-12-06, automated runs on one laptop, each with Modpack Builder's Core essentials, LobbyCompatibility and Blame Finder (full table: [TESTING.md](TESTING.md)):
 
 - **Solo, March in rain** (quicksand, the lake marked as NavMesh "Water"): 73 routes; the game's plain paths spent 2,677 m in hazards (2,435 m in deep water), Trail Lines' lines 653 m, for 12% more walking. All 13 in-game checks passed.
 - **Solo, Vow in rain**: 44 routes; 440 m in quicksand -> 21 m, 5% more walking. 14 of 14.

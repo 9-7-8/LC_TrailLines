@@ -7,10 +7,11 @@ using UnityEngine.Rendering;
 namespace TrailLinesMod
 {
     /// <summary>Scan, then lines. Watches the game's scan (HUDManager.playerPingingScan jumps up when a scan starts),
-    /// works out which lines the settings want from where you are, finds each route (one per frame, so a scan never
+    /// works out which lines the settings want from where you are (by default: inside, you to the main entrance and the
+    /// main entrance to the ship; outside, you to the ship and the main entrance to the ship), finds each route (one per frame, so a scan never
     /// stalls the game), then lays glowing dots along them on the ground. The dots run out from the start towards the
     /// door in half a second, glow for ShowSeconds, then dim and shrink away over FadeSeconds. The lines are a snapshot
-    /// from where you scanned. Lines from the ship are worked out once per landing and reused.</summary>
+    /// from where you scanned. Lines between fixed points (main entrance to ship, ship to fire exits) are worked out once per landing and reused.</summary>
     internal sealed class Trails : MonoBehaviour
     {
         internal const int MaxDots = 500;
@@ -28,7 +29,7 @@ namespace TrailLinesMod
         float lastPing, shownAt = -999f, errorAt = -999f;
         int shipRoutesFor = int.MinValue;
         static Mesh quad;
-        static Material mainMat, fireMat;
+        static Material mainMat, fireMat, shipMat;
         int layer = -1;
 
         internal bool Showing => lines.Count > 0;
@@ -36,7 +37,7 @@ namespace TrailLinesMod
         internal int LineCount => lines.Count;
         internal readonly List<(string name, Router.Result route)> LastRoutes = new List<(string, Router.Result)>();
         internal HazardSet LastHazards => hazards;
-        internal Material MaterialFor(DoorKind k) => k == DoorKind.Main ? mainMat : fireMat;
+        internal Material MaterialFor(DoorKind k) => k == DoorKind.Main ? mainMat : k == DoorKind.Ship ? shipMat : fireMat;
 
         void Awake() => Instance = this;
 
@@ -89,11 +90,19 @@ namespace TrailLinesMod
             hazards = null;   // gathered again for this scan (mines go off, the ship leaves)
             if (p.isPlayerDead || !p.isPlayerControlled || sor.inShipPhase || !sor.shipHasLanded) return;
             Vector3 you = p.transform.position;
+            var outsideDoors = Doors.Get(outside: true);
+            var ship = Doors.ShipDoor();
+            Spot? mainOut = null;
+            foreach (var d in outsideDoors) if (d.Kind == DoorKind.Main) mainOut = d;
+            int landing = sor.randomMapSeed * 31 + sor.currentLevelID;
+            if (landing != shipRoutesFor) { shipRoutes.Clear(); shipRoutesFor = landing; }
             if (p.isInsideFactory)
             {
                 var doors = Doors.Get(outside: false);
                 if (doors.Count == 0) return;
                 var added = new HashSet<int>();
+                if (Plugin.YouToMainInside.Value)
+                    foreach (var d in doors) if (d.Kind == DoorKind.Main && added.Add(d.Id)) Add(you, d, null, "you to the main entrance");
                 if (Plugin.YouToEnteredDoor.Value)
                 {
                     Spot? pick = null;
@@ -103,31 +112,34 @@ namespace TrailLinesMod
                         float best = float.MaxValue;
                         foreach (var d in doors) { float dist = (d.Position - you).sqrMagnitude; if (dist < best) { best = dist; pick = d; } }
                     }
-                    Add(you, pick.Value, null, "you to the door you came in");
-                    added.Add(pick.Value.Id);
+                    if (added.Add(pick.Value.Id)) Add(you, pick.Value, null, "you to the door you came in");
                 }
                 if (Plugin.YouToEveryExit.Value)
                     foreach (var d in doors) if (added.Add(d.Id)) Add(you, d, null, $"you to exit {d.Id}");
+                // the rest of the way: it waits outside the main door for when you come out
+                if (Plugin.MainToShip.Value && mainOut != null && ship != null)
+                    AddTo(mainOut.Value.Position, ship.Value, DoorKind.Ship, "main-ship", "main entrance to the ship");
             }
             else
             {
-                var doors = Doors.Get(outside: true);
-                var ship = Doors.ShipDoor();
-                int landing = sor.randomMapSeed * 31 + sor.currentLevelID;
-                if (landing != shipRoutesFor) { shipRoutes.Clear(); shipRoutesFor = landing; }
                 bool atShip = ship != null && (p.isInHangarShipRoom || (ship.Value - you).magnitude < 20f);
-                foreach (var d in doors)
-                {
-                    if (ship != null && (d.Kind == DoorKind.Main ? Plugin.ShipToMain.Value : Plugin.ShipToFireExits.Value))
-                        Add(ship.Value, d, "ship-" + d.Id, d.Kind == DoorKind.Main ? "ship to the main entrance" : $"ship to fire exit {d.Id}");
-                    if (d.Kind == DoorKind.Main && Plugin.YouToMain.Value && !(atShip && Plugin.ShipToMain.Value))
-                        Add(you, d, null, "you to the main entrance");
-                }
+                bool atMain = mainOut != null && (mainOut.Value.Position - you).magnitude < 20f;
+                if (Plugin.MainToShip.Value && mainOut != null && ship != null)
+                    AddTo(mainOut.Value.Position, ship.Value, DoorKind.Ship, "main-ship", "main entrance to the ship");
+                if (Plugin.YouToShip.Value && ship != null && !atShip && !(atMain && Plugin.MainToShip.Value))
+                    AddTo(you, ship.Value, DoorKind.Ship, null, "you to the ship");
+                if (Plugin.YouToMainOutside.Value && mainOut != null && !atMain && !(atShip && Plugin.MainToShip.Value))
+                    Add(you, mainOut.Value, null, "you to the main entrance");
+                if (Plugin.ShipToFireExits.Value && ship != null)
+                    foreach (var d in outsideDoors) if (d.Kind == DoorKind.Fire) Add(ship.Value, d, "ship-" + d.Id, $"ship to fire exit {d.Id}");
             }
         }
 
         void Add(Vector3 from, Spot to, string key, string name) =>
             jobs.Add(new Job { From = from, To = Doors.ThroughElevator(from, to.Position), Kind = to.Kind, Key = key, Name = name });
+
+        void AddTo(Vector3 from, Vector3 to, DoorKind kind, string key, string name) =>
+            jobs.Add(new Job { From = from, To = to, Kind = kind, Key = key, Name = name });
 
         void Show()
         {
@@ -191,8 +203,9 @@ namespace TrailLinesMod
             // a gentle shimmer while lit, a brief flare as the dots arrive
             fadeAlpha = level;
             float glow = Plugin.Glow.Value * (1f + 0.15f * Mathf.Sin(Time.time * 5f)) * (age < Reveal ? 1.4f : 1f) * level;
-            SetColour(mainMat, Plugin.ParseColor(Plugin.MainColor, new Color(1f, 0.416f, 0f)), glow);
+            SetColour(mainMat, Plugin.ParseColor(Plugin.MainColor, new Color(0.118f, 1f, 0f)), glow);
             SetColour(fireMat, Plugin.ParseColor(Plugin.FireColor, new Color(1f, 0.1f, 0.1f)), glow);
+            SetColour(shipMat, Plugin.ParseColor(Plugin.ShipColor, new Color(0.31f, 0.72f, 1f)), glow);
             var size = Vector3.one * (Plugin.DotSize.Value * Mathf.Lerp(0.3f, 1f, level));
             var face = p.gameplayCamera != null ? p.gameplayCamera.transform.rotation : Quaternion.identity;
             float reveal = Mathf.Clamp01(age / Reveal);
@@ -233,13 +246,14 @@ namespace TrailLinesMod
                 quad = tmp.GetComponent<MeshFilter>().sharedMesh;
                 Destroy(tmp);
             }
-            if (mainMat == null || fireMat == null)
+            if (mainMat == null || fireMat == null || shipMat == null)
             {
                 var shader = Shader.Find("HDRP/Unlit");
                 if (shader == null) shader = Shader.Find("Sprites/Default");
                 if (shader == null) { Plugin.Log.LogWarning("No shader for the trail dots; no lines this time."); return false; }
                 mainMat = Unlit(shader, "TrailLines main entrance");
                 fireMat = Unlit(shader, "TrailLines fire exit");
+                shipMat = Unlit(shader, "TrailLines ship");
             }
             return layer >= 0;
         }

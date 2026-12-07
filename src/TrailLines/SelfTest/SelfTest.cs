@@ -14,8 +14,9 @@ namespace TrailLinesMod
     /// <summary>Game test (Debug builds only; the Release build leaves this folder out). Runs only with --traillines-test on
     /// the command line, next to Modpack Builder's smoke test (which hosts, lands and later dies). Once landed: lists the
     /// moon's NavMesh areas and hazards; routes from up to 15 outdoor AI nodes to every door and the ship and compares each
-    /// with the plain NavMesh path; then scans in the ship, outside at the spot with the most hazard on the plain path,
-    /// and inside the facility (entered by the main door), checking the right lines, colours and fade, with screenshots.
+    /// with the plain NavMesh path; then scans in the ship, outside at the spot with the most hazard on the plain path
+    /// (defaults, then every outdoor line), and inside the facility (entered by the main door), checking the right lines,
+    /// colours (main green, ship blue, fire red) and fade, with screenshots.
     /// --tl-weather=Rainy makes the host's moon rainy (rain spawns quicksand). Lines start "TL FACT" / "TL PASS|FAIL".</summary>
     internal static class SelfTest
     {
@@ -131,7 +132,7 @@ namespace TrailLinesMod
                         plainHaz += ph; routeHaz += r.HazardMeters; plainLen += pl; routeLen += r.Length;
                         maxMs = Math.Max(maxMs, r.Ms); sumMs += r.Ms;
                         if (r.HazardMeters > ph + 0.5f) worse++;
-                        if (name == "main" && s != starts[0] && ph - r.HazardMeters > worstGain) { worstGain = ph - r.HazardMeters; worst = s; }
+                        if (name == "main" && s != starts[0] && Dry(s, hz) && ph - r.HazardMeters > worstGain) { worstGain = ph - r.HazardMeters; worst = s; }
                         Plugin.Log.LogInfo($"TL route {name} from ({s.x:F0},{s.z:F0}): plain {pl:F0} m / {ph:F1} m in hazards -> line {r.Length:F0} m / {r.HazardMeters:F1} m, " +
                             $"{r.Detours} detours, {r.Unavoidable} unavoidable, {r.PathQueries} queries, {r.Ms:F1} ms{(r.Partial ? ", partial" : "")}");
                     }
@@ -148,30 +149,45 @@ namespace TrailLinesMod
                 Directory.CreateDirectory(shots);
                 float life = 0.5f + Plugin.ShowSeconds.Value + Plugin.FadeSeconds.Value;
 
-                // 1. in the ship: ship to the main entrance and to each fire exit
+                // 1. in the ship: by default only the main entrance to the ship (you to the ship is left out at the ship)
                 p.TeleportPlayer(sor.playerSpawnPositions[0].position);
                 p.isInHangarShipRoom = true; p.isInsideFactory = false;
                 yield return new WaitForSeconds(1f);
                 yield return Scan();
-                Check("ship_lines", tr.LineCount == 1 + fires, $"{tr.LineCount} lines (expected main + {fires} fire exits): {Names(tr)}");
+                Check("ship_lines", tr.LineCount == 1 && tr.LastRoutes[0].name == "main entrance to the ship", $"{tr.LineCount} lines (expected main entrance to the ship): {Names(tr)}");
                 var mm = tr.MaterialFor(DoorKind.Main);
                 Fact("dot_material", mm == null ? "none" : $"{mm.shader.name}, queue {mm.renderQueue}, transparent {mm.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT")}, fog {mm.IsKeywordEnabled("_ENABLE_FOG_ON_TRANSPARENT")}");
-                Check("colours", Hex(tr.MaterialFor(DoorKind.Main)) != Hex(tr.MaterialFor(DoorKind.Fire)), $"main {Hex(tr.MaterialFor(DoorKind.Main))}, fire {Hex(tr.MaterialFor(DoorKind.Fire))}");
+                string hm = Hex(tr.MaterialFor(DoorKind.Main)), hs = Hex(tr.MaterialFor(DoorKind.Ship)), hf = Hex(tr.MaterialFor(DoorKind.Fire));
+                Check("colours", Top(tr.MaterialFor(DoorKind.Main)) == 1 && Top(tr.MaterialFor(DoorKind.Ship)) == 2 && Top(tr.MaterialFor(DoorKind.Fire)) == 0,
+                    $"main {hm} (green), ship {hs} (blue), fire {hf} (red)");
 
-                // 2. outside, where the plain path meets the most hazard
+                // 2. outside, where the plain path meets the most hazard: you to the ship + main entrance to the ship
                 p.TeleportPlayer(worst);
                 p.isInElevator = false; p.isInHangarShipRoom = false; p.isInsideFactory = false;
                 yield return new WaitForSeconds(life + 0.5f);
                 Check("faded", tr.LineCount == 0 && tr.ActiveDots == 0, "nothing left once the show and fade time is over");
+                var mainOut = outside.FirstOrDefault(d => d.Kind == DoorKind.Main);
+                bool nearMain = (mainOut.Position - p.transform.position).magnitude < 20f;
                 yield return Scan();
-                var mine = tr.LastRoutes.FirstOrDefault(x => x.name == "you to the main entrance").route;
-                Check("outside_lines", tr.LineCount == 2 + fires && mine != null, $"{tr.LineCount} lines: {Names(tr)}");
-                if (mine != null) { Face(p, mine.Corners); yield return new WaitForSeconds(0.4f); }
+                var toShip = tr.LastRoutes.FirstOrDefault(x => x.name == "you to the ship").route;
+                Check("outside_lines", nearMain ? tr.LineCount == 1 : tr.LineCount == 2 && toShip != null, $"{tr.LineCount} lines{(nearMain ? " (at the main entrance)" : "")}: {Names(tr)}");
+                if (toShip != null) { Face(p, toShip.Corners); yield return new WaitForSeconds(0.4f); }
                 Check("dots_drawn", tr.ActiveDots > 20, $"{tr.ActiveDots} dots lit");
                 ScreenCapture.CaptureScreenshot(Path.Combine(shots, $"{moon}-1-outside.png"));
                 yield return new WaitForSeconds(life);
 
-                // 3. inside, in through the main entrance, then scan from deep inside
+                // 2b. every outdoor line switched on, for all three colours in one picture
+                Plugin.ShipToFireExits.Value = true; Plugin.YouToMainOutside.Value = true;
+                yield return Scan();
+                int want = (nearMain ? 1 : 3) + fires;
+                Check("outside_all_lines", tr.LineCount == want, $"{tr.LineCount} lines (expected {want}): {Names(tr)}");
+                var toMain = tr.LastRoutes.FirstOrDefault(x => x.name == "you to the main entrance").route;
+                if (toMain != null) { Face(p, toMain.Corners); yield return new WaitForSeconds(0.4f); }
+                ScreenCapture.CaptureScreenshot(Path.Combine(shots, $"{moon}-1b-outside-all.png"));
+                Plugin.ShipToFireExits.Value = false; Plugin.YouToMainOutside.Value = false;
+                yield return new WaitForSeconds(life);
+
+                // 3. inside, in through the main entrance, then scan from deep inside: you to the main entrance + on to the ship
                 var mainDoor = UnityEngine.Object.FindObjectsOfType<EntranceTeleport>().FirstOrDefault(d => d.isEntranceToBuilding && d.entranceId == 0);
                 if (mainDoor == null) { Check("inside", false, "no main entrance"); yield break; }
                 mainDoor.TeleportPlayer();
@@ -181,14 +197,19 @@ namespace TrailLinesMod
                 if (ins.Count > 0) { p.TeleportPlayer(ins[ins.Count / 3]); p.isInsideFactory = true; }
                 yield return new WaitForSeconds(1f);
                 yield return Scan();
-                var back = tr.LastRoutes.FirstOrDefault().route;
-                Check("inside_entered_door", tr.LineCount == 1 && tr.LastRoutes[0].name == "you to the door you came in", $"{tr.LineCount} lines: {Names(tr)}");
+                var back = tr.LastRoutes.FirstOrDefault(x => x.name == "you to the main entrance").route;
+                Check("inside_lines", tr.LineCount == 2 && back != null && tr.LastRoutes.Any(x => x.name == "main entrance to the ship"), $"{tr.LineCount} lines: {Names(tr)}");
                 if (back != null) { Face(p, back.Corners); yield return new WaitForSeconds(0.4f); }
                 ScreenCapture.CaptureScreenshot(Path.Combine(shots, $"{moon}-2-inside.png"));
                 yield return new WaitForSeconds(life);
+                Plugin.YouToEnteredDoor.Value = true;
+                yield return Scan();
+                Check("inside_entered_door_same", tr.LineCount == 2, $"came in by the main door, so no extra line: {tr.LineCount} lines: {Names(tr)}");
+                Plugin.YouToEnteredDoor.Value = false;
+                yield return new WaitForSeconds(life);
                 Plugin.YouToEveryExit.Value = true;
                 yield return Scan();
-                Check("inside_every_exit", tr.LineCount == inside.Count, $"{tr.LineCount} lines for {inside.Count} exits: {Names(tr)}");
+                Check("inside_every_exit", tr.LineCount == inside.Count + 1, $"{tr.LineCount} lines for {inside.Count} exits + main entrance to the ship: {Names(tr)}");
                 Plugin.YouToEveryExit.Value = false;
                 yield return new WaitForSeconds(life);
 
@@ -215,6 +236,27 @@ namespace TrailLinesMod
                 var c = m.HasProperty("_UnlitColor") ? m.GetColor("_UnlitColor") : m.color;
                 float max = Mathf.Max(c.r, c.g, c.b, 0.0001f);
                 return ColorUtility.ToHtmlStringRGB(new Color(c.r / max, c.g / max, c.b / max));
+            }
+
+            /// <summary>A spot to stand on for the outside scan: not in a hazard, and head not in water (0.1.1's first March
+            /// run teleported into the lake and drowned there).</summary>
+            static bool Dry(Vector3 v, HazardSet hz)
+            {
+                if (hz.HitAt(v) >= 0) return false;
+                foreach (var q in UnityEngine.Object.FindObjectsOfType<QuicksandTrigger>())
+                {
+                    var c = q.GetComponent<Collider>();
+                    if (c != null && (c.bounds.Contains(v + Vector3.up * 0.3f) || c.bounds.Contains(v + Vector3.up * 1.6f))) return false;
+                }
+                return true;
+            }
+
+            /// <summary>Which channel is strongest: 0 red, 1 green, 2 blue.</summary>
+            static int Top(Material m)
+            {
+                if (m == null) return -1;
+                var c = m.HasProperty("_UnlitColor") ? m.GetColor("_UnlitColor") : m.color;
+                return c.g >= c.r && c.g >= c.b ? 1 : c.b >= c.r ? 2 : 0;
             }
 
             static void Face(GameNetcodeStuff.PlayerControllerB p, List<Vector3> corners)

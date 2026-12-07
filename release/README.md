@@ -1,19 +1,25 @@
 # Trail Lines
 
-**Never lose the entrance, the fire exits or the way out again. Press scan and follow the glowing line.**
+**Never lose the way back to the ship again. Press scan and follow the glowing line.**
 
-You land on a moon you don't know, it's dark and foggy, and the facility could be anywhere. Or you're deep inside, arms full of scrap, and every corridor looks the same. Trail Lines turns your scan into directions: a glowing dotted line on the ground, showing the way for a couple of seconds, then fading out.
+You're deep inside the facility, arms full of scrap, every corridor looks the same and something is breathing behind you. Or you're out on a dark, foggy moon and the ship could be anywhere. Trail Lines turns your scan into directions: a glowing dotted line on the ground, showing the way for a couple of seconds, then fading out.
 
-![Lines from the ship on Experimentation](https://raw.githubusercontent.com/9-7-8/LC_TrailLines/master/docs/outside-experimentation.png)
+![Inside: green to the main entrance](https://raw.githubusercontent.com/9-7-8/LC_TrailLines/master/docs/inside-green.png)
 
 ## What it shows
 
-- **From the ship to the main entrance** and **to every fire exit**, as soon as you've landed. Scan from the ship and you know where to go.
-- **From you to the main entrance** when you're out on the moon and lost.
-- **From you to the door you came in through** when you're inside the facility. Optional: lines to every exit.
-- Main entrance lines glow in the game's HUD orange, fire exit lines in warning red.
+- **Inside the facility:** a **green** line from you to the **main entrance**, and a **blue** line from the main entrance on to the **ship**, waiting outside for when you come out. The whole way home, in one scan.
+- **Outside:** a **blue** line from you straight to the **ship**.
+- **Want more?** Lines from the ship to every **fire exit** (**red**), from you to the main entrance outside, to the door you came in through or to every exit: each one is a switch in the settings.
+- One colour per place, so you always know where a line leads: green = main entrance, blue = ship, red = fire exit.
 
-![Back to the door you came in, inside the facility](https://raw.githubusercontent.com/9-7-8/LC_TrailLines/master/docs/inside-march.png)
+![Outside: blue lines to the ship](https://raw.githubusercontent.com/9-7-8/LC_TrailLines/master/docs/outside-blue.png)
+
+<details><summary>All three colours at once (every line switched on)</summary>
+
+![Green, blue and red lines outside](https://raw.githubusercontent.com/9-7-8/LC_TrailLines/master/docs/outside-all-colours.png)
+
+</details>
 
 ## It leads you around danger
 
@@ -24,6 +30,7 @@ Plain pathfinding walks you straight into the mud. Trail Lines goes **around qui
 - Only shows when you scan, a couple of seconds, then fades: no clutter on your screen while you play.
 - The dots sit on the ground and run out towards the door as they appear.
 - Every line can be switched on or off, and the colours, timing, dot size and what to avoid are all in **LethalConfig**.
+- Lost in the dark? The colours are bright enough to read on the darkest moons, through fog and rain.
 
 ## Good to know
 

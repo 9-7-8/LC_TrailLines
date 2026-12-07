@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace TrailLinesMod
 {
-    internal enum DoorKind { Main, Fire }
+    internal enum DoorKind { Main, Fire, Ship }
 
     internal struct Spot
     {

@@ -130,6 +130,14 @@ namespace TrailLinesMod
             if (partial && (corners[corners.Count - 1] - t).magnitude < 15f) corners.Add(t);
             r.Corners = corners;
             Measure(corners, hz, null, out r.Length, out r.HazardMeters);
+            // never worse than the game's own path: when detours ran out of time or room, the plain path can touch less hazard
+            if (r.HazardMeters > 0.5f && NavMesh.CalculatePath(s, t, NavMesh.AllAreas, scratch) && scratch.status == NavMeshPathStatus.PathComplete)
+            {
+                var plain = new List<Vector3>(scratch.corners);
+                r.PathQueries++;
+                Measure(plain, hz, null, out float pl, out float ph);
+                if (ph < r.HazardMeters - 0.5f) { r.Corners = plain; r.Length = pl; r.HazardMeters = ph; r.Partial = false; }
+            }
             r.Ms = sw.Elapsed.TotalMilliseconds;
             return r;
         }

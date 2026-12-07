@@ -6,21 +6,21 @@ using UnityEngine;
 
 namespace TrailLinesMod
 {
-    /// <summary>Trail Lines: scan, and glowing dotted lines along the ground show the way: outside from the ship to the
-    /// main entrance and to each fire exit, and from you to the main entrance; inside from you to the door you came in
-    /// (or to every exit). They stay a couple of seconds, then fade. Outdoor routes go around quicksand, deep water,
+    /// <summary>Trail Lines: scan, and glowing dotted lines along the ground show the way back: inside from you to the main
+    /// entrance (green) and on from there to the ship (blue); outside from you to the ship. Lines to fire exits (red), to
+    /// the door you came in or to every exit are settings, off by default. They stay a couple of seconds, then fade. Outdoor routes go around quicksand, deep water,
     /// death pits and mines. Everything is drawn on your own screen; everyone in the lobby needs the mod.</summary>
     [BepInPlugin(Guid, Name, Version)]
     [BepInDependency(LethalConfigSupport.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(LobbyCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.1.0";
-        internal const string Description = "Scan to see glowing dotted lines on the ground: ship to the entrances, you to the entrance outside, you to the door you came in inside. Routes avoid quicksand and water.";
+        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.1.1";
+        internal const string Description = "Scan to see glowing dotted lines on the ground showing the way back: inside to the main entrance (green), then to the ship (blue); outside straight to the ship. Routes avoid quicksand and water.";
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, ShipToMain, ShipToFireExits, YouToMain, YouToEnteredDoor, YouToEveryExit,
-            AvoidQuicksand, AvoidWater, AvoidDeathPits, AvoidMines;
-        internal static ConfigEntry<string> MainColor, FireColor;
+        internal static ConfigEntry<bool> Enabled, YouToMainInside, MainToShip, YouToShip, YouToMainOutside, ShipToFireExits,
+            YouToEnteredDoor, YouToEveryExit, AvoidQuicksand, AvoidWater, AvoidDeathPits, AvoidMines;
+        internal static ConfigEntry<string> MainColor, ShipColor, FireColor;
         internal static ConfigEntry<float> ShowSeconds, FadeSeconds, DotSize, DotSpacing, Glow, HazardMargin, MaxDetour;
 
         internal static bool On => Enabled == null || Enabled.Value;
@@ -31,21 +31,29 @@ namespace TrailLinesMod
             Enabled = Config.Bind("General", "Enabled", true,
                 "Turn the trail lines on or off. When on, every scan (the scan button) shows the lines switched on under [Routes] for a few seconds.");
 
-            ShipToMain = Config.Bind("Routes", "ShipToMainEntrance", true,
-                "Outside (and in the ship): a line from the ship's door to the facility's main entrance.");
-            ShipToFireExits = Config.Bind("Routes", "ShipToFireExits", true,
+            // 0.1.1: new section and key names, so a 0.1.0 settings file gets the new defaults (old keys are dropped below)
+            YouToMainInside = Config.Bind("Lines", "YouToMainEntranceInside", true,
+                "Inside the facility: a line from where you stand to the main entrance (the way out by the main door). Together with MainEntranceToShip it shows the whole way back.");
+            MainToShip = Config.Bind("Lines", "MainEntranceToShip", true,
+                "A line from the main entrance to the ship's door. Shown outside, and when you scan inside (it waits outside for you).");
+            YouToShip = Config.Bind("Lines", "YouToShip", true,
+                "Outside: a line from where you stand to the ship. Left out at the ship, and near the main entrance while MainEntranceToShip is on (it would be the same line).");
+            YouToMainOutside = Config.Bind("Lines", "YouToMainEntranceOutside", false,
+                "Outside: a line from where you stand to the main entrance. Left out at the main entrance, and at the ship while MainEntranceToShip is on (it would be the same line).");
+            ShipToFireExits = Config.Bind("Lines", "ShipToFireExits", false,
                 "Outside (and in the ship): a line from the ship's door to each fire exit.");
-            YouToMain = Config.Bind("Routes", "YouToMainEntrance", true,
-                "Outside: a line from where you stand to the main entrance. Left out while you're at the ship and ShipToMainEntrance is on (it would be the same line).");
-            YouToEnteredDoor = Config.Bind("Routes", "YouToEnteredDoor", true,
-                "Inside the facility: a line from where you stand to the door you came in through (the nearest exit if the game doesn't know, for example after a teleport).");
-            YouToEveryExit = Config.Bind("Routes", "YouToEveryExit", false,
-                "Inside the facility: a line from where you stand to every exit (main entrance and each fire exit). Can be on together with YouToEnteredDoor.");
+            YouToEnteredDoor = Config.Bind("Lines", "YouToEnteredDoor", false,
+                "Inside the facility: a line from where you stand to the door you came in through (the nearest exit if the game doesn't know, for example after a teleport). Skipped when that is the main entrance and YouToMainEntranceInside is on.");
+            YouToEveryExit = Config.Bind("Lines", "YouToEveryExit", false,
+                "Inside the facility: a line from where you stand to every exit (main entrance and each fire exit).");
 
-            MainColor = Config.Bind("Look", "MainEntranceColor", "FF6A00",
-                "Colour of lines to the main entrance, as an RGB hex value (the game's HUD orange by default).");
-            FireColor = Config.Bind("Look", "FireExitColor", "FF1A1A",
-                "Colour of lines to a fire exit, as an RGB hex value (warning red by default).");
+            MainColor = Config.Bind("Look", "MainEntranceLineColor", "1EFF00",
+                "Colour of every line to the main entrance, as an RGB hex value (green by default).");
+            ShipColor = Config.Bind("Look", "ShipLineColor", "4FB8FF",
+                "Colour of every line to the ship, as an RGB hex value (blue by default).");
+            FireColor = Config.Bind("Look", "FireExitLineColor", "FF1A1A",
+                "Colour of every line to a fire exit, as an RGB hex value (red by default).");
+            DropOldKeys();
             ShowSeconds = Config.Bind("Look", "ShowSeconds", 3f, new ConfigDescription(
                 "How long the lines stay at full glow after a scan, in seconds, before they fade.", new AcceptableValueRange<float>(0.5f, 20f)));
             FadeSeconds = Config.Bind("Look", "FadeSeconds", 1.2f, new ConfigDescription(
@@ -72,8 +80,9 @@ namespace TrailLinesMod
                 new AcceptableValueRange<float>(1.2f, 10f)));
 
             LethalConfigSupport.TryRegister(Config, Description, Logger,
-                "General/Enabled", "Routes/ShipToMainEntrance", "Routes/ShipToFireExits", "Routes/YouToMainEntrance", "Routes/YouToEnteredDoor",
-                "Routes/YouToEveryExit", "Look/MainEntranceColor", "Look/FireExitColor", "Look/ShowSeconds", "Look/FadeSeconds", "Look/DotSize",
+                "General/Enabled", "Lines/YouToMainEntranceInside", "Lines/MainEntranceToShip", "Lines/YouToShip", "Lines/YouToMainEntranceOutside",
+                "Lines/ShipToFireExits", "Lines/YouToEnteredDoor", "Lines/YouToEveryExit", "Look/MainEntranceLineColor", "Look/ShipLineColor",
+                "Look/FireExitLineColor", "Look/ShowSeconds", "Look/FadeSeconds", "Look/DotSize",
                 "Look/DotSpacing", "Look/Glow", "Safety/AvoidQuicksand", "Safety/AvoidWater", "Safety/AvoidDeathPits", "Safety/AvoidMines",
                 "Safety/HazardMargin", "Safety/MaxDetour");
             LobbyCompat.TryRegister(Logger);
@@ -88,6 +97,21 @@ namespace TrailLinesMod
             SelfTest.Start(harmony);
 #endif
             Log.LogInfo($"{Name} {Version} loaded{(On ? "" : "; it's turned off in the settings")}");
+        }
+
+        /// <summary>0.1.0's [Routes] section and colour keys: dropped from the settings file, so they don't linger there unused.</summary>
+        void DropOldKeys()
+        {
+            try
+            {
+                var orphans = Traverse.Create(Config).Property("OrphanedEntries").GetValue<System.Collections.Generic.Dictionary<ConfigDefinition, string>>();
+                if (orphans == null) return;
+                int n = 0;
+                foreach (var d in new System.Collections.Generic.List<ConfigDefinition>(orphans.Keys))
+                    if (d.Section == "Routes" || (d.Section == "Look" && (d.Key == "MainEntranceColor" || d.Key == "FireExitColor"))) { orphans.Remove(d); n++; }
+                if (n > 0) { Config.Save(); Logger.LogInfo($"Settings from 0.1.0 replaced by 0.1.1's ({n} old keys dropped; the lines are on their new defaults)"); }
+            }
+            catch (System.Exception e) { Logger.LogWarning("Couldn't tidy 0.1.0's old settings keys (harmless, they're unused): " + e.Message); }
         }
 
         internal static Color ParseColor(ConfigEntry<string> e, Color fallback)
