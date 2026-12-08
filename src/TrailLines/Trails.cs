@@ -57,7 +57,7 @@ namespace TrailLinesMod
             var p = GameNetworkManager.Instance?.localPlayerController;
             var sor = StartOfRound.Instance;
             var hud = HUDManager.Instance;
-            if (p == null || sor == null || hud == null || !Plugin.On) { Clear(); jobs.Clear(); return; }
+            if (p == null || sor == null || hud == null || !Plugin.On || !Plugin.OnScan.Value) { Clear(); jobs.Clear(); return; }
             if (!sor.shipHasLanded && shipRoutes.Count > 0) { shipRoutes.Clear(); shipRoutesFor = int.MinValue; }
 
             float ping = hud.playerPingingScan;

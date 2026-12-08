@@ -21,6 +21,14 @@ You're deep inside the facility, arms full of scrap, every corridor looks the sa
 
 </details>
 
+## On the ship's monitor too
+
+Whoever stays on the ship sees the routes on the **radar monitor** while the ship is landed: the way from the main entrance to the ship (blue), from the ship to every **fire exit** (red), and, when the player you're watching is outside, the way from them back to the ship. Now you can actually talk your crew home. Inside the facility the game's own line to the main entrance does the rest.
+
+![The ship's monitor with the routes to the fire exits and the ship](https://raw.githubusercontent.com/9-7-8/LC_TrailLines/master/docs/monitor.png)
+
+Scan lines and monitor lines each have their own on/off switch.
+
 ## It leads you around danger
 
 Plain pathfinding walks you straight into the mud. Trail Lines goes **around quicksand pits** (rain leaves them all over a moon), **around deep water** you could drown in (over the bridge or along the shore), around **death drops** and **landmines**, as long as the detour isn't silly. Where there's no safe way, the line takes the shortest crossing.

@@ -6,8 +6,10 @@ A Lethal Company (v81) BepInEx mod: press scan and glowing dotted lines on the g
 - **Outside**: from you to the **ship** (blue), and from the main entrance to the ship.
 - Off by default, each a setting: the ship to **each fire exit** (red), you to the main entrance outside, you to the door you came in through, you to every exit.
 - Outdoor lines go **around quicksand, deep water, death pits and landmines**.
+- **On the ship's monitor** (0.2.0), while the ship is landed: the main entrance to the ship (blue), the ship to each fire exit (red), and the player the monitor follows to the ship while they're outside (blue), so whoever stays on the ship can talk people back.
+- Scan lines and monitor lines each have their own switch (`ShowWhenScanning`, `ShowOnShipMonitor`).
 
-GUID `nine78.traillines`, Thunderstore name `Trail_Lines`, version 0.1.1 (GitHub pre-release; not on Thunderstore). No dependencies besides BepInEx. Soft: LethalConfig (every setting), LobbyCompatibility (registered as Everyone / Minor). Licence GPL-3.0. Player-facing page: [`release/README.md`](release/README.md).
+GUID `nine78.traillines`, Thunderstore name `Trail_Lines`, version 0.2.0 (GitHub pre-release; not on Thunderstore). No dependencies besides BepInEx. Soft: LethalConfig (every setting), LobbyCompatibility (registered as Everyone / Minor). Licence GPL-3.0. Player-facing page: [`release/README.md`](release/README.md).
 
 It is meant to replace indoor exit-line mods (for example ExitLineFromEnteredDoor) as well as add the outdoor lines; it is our own code and art, nothing is taken from another mod. Running both at once works but shows two lines indoors.
 
@@ -20,6 +22,13 @@ It is meant to replace indoor exit-line mods (for example ExitLineFromEnteredDoo
 - **Routes are worked out one per frame** (never more than one route's cost in a frame). Lines between fixed points (main entrance to ship, ship to fire exits) are worked out once per landing and reused.
 - **Dots:** one quad per dot (Unity's built-in quad mesh, `HDRP/Unlit`, no shadows), every `DotSpacing` metres (spaced out further on very long lines, at most 500 per line), dropped onto the ground with a raycast (`collidersAndRoomMaskAndDefault`) because the walking map's straight segments cut through bumps, and turned to face your camera each frame. They run out from the start towards the door in 0.5 s, glow (colour times `Glow`, with a slight shimmer) for `ShowSeconds`, then dim and shrink over `FadeSeconds`, and are destroyed. A new scan replaces the lines. They're a snapshot from where you scanned.
 - **Colours** go by where a line leads: every line to the main entrance green `#1EFF00` (the game's terminal green), every line to the ship blue `#4FB8FF` (a light blue, because a deep blue all but disappears on dark moons), every line to a fire exit red `#FF1A1A` (the stylebook's alert red). All three are settings; the dots keep their glow.
+
+### The ship's monitor (`Monitor.cs`, 0.2.0)
+
+- **What it draws:** while the ship is landed (not in orbit, not leaving), on the radar map (`StartOfRound.mapScreen`, a `ManualCameraRenderer`): the outside main entrance to the ship's door, the ship's door to each outside fire exit, and, while the player the monitor follows (`targetedPlayer`, or the radar booster at `radarTargets[targetTransformIndex]`) is outside, alive and more than 12 m from the ship's door, that player to the ship. Inside the facility the game already draws its own line from the followed player to the main entrance (`ManualCameraRenderer.SetLineToExitFromRadarTarget`), so nothing is added there.
+- **Routes:** the same `Router.Route` as the scan lines (around quicksand, deep water, death pits and mines), one per frame. The fixed lines are worked out once per landing (and again when a monitor or colour setting changes); the followed player's line every 2 s.
+- **Drawing:** each line is a `LineRenderer` copying the game's own radar line (`lineFromRadarTargetToExit`): its layer (14, `MapRadar`, which the radar camera draws and the players' cameras don't; checked at start, and the monitor lines are skipped with a log line if that ever isn't so), its alignment, texture mode, corner vertices and dotted material, tinted with the line colours (times 2.5, the radar screen is dim) and 1.6 times as wide. Points are lifted 1.25 m, as the game lifts its line. The dots march along (texture offset), like the game's line.
+- Nothing is sent; each player's game draws its own monitor (everyone has the mod anyway).
 
 ### Routes that avoid hazards (`Router.cs`, `Hazards.cs`)
 
@@ -49,7 +58,12 @@ All in `nine78.traillines.cfg` and in LethalConfig; all apply at once. 0.1.1 ren
 
 | Section | Setting | Default | Meaning |
 |---|---|---|---|
-| General | Enabled | true | Lines on or off. |
+| General | Enabled | true | Trail Lines on or off completely. |
+| General | ShowWhenScanning | true | Lines on the ground when you scan (the [Lines] below). |
+| General | ShowOnShipMonitor | true | Lines on the ship's monitor while landed (the [Monitor] below). |
+| Monitor | MainEntranceToShip | true | Monitor: the main entrance to the ship (blue). |
+| Monitor | ShipToFireExits | true | Monitor: the ship to each fire exit (red). |
+| Monitor | FollowedToShip | true | Monitor: the followed player (or radar booster) to the ship while outside, every 2 s (blue). |
 | Lines | YouToMainEntranceInside | true | Inside: you to the main entrance. |
 | Lines | MainEntranceToShip | true | The main entrance to the ship's door (shown outside, and when you scan inside). |
 | Lines | YouToShip | true | Outside: you to the ship (left out at the ship, and near the main entrance while MainEntranceToShip is on). |
@@ -65,13 +79,18 @@ All in `nine78.traillines.cfg` and in LethalConfig; all apply at once. 0.1.1 ren
 
 ## Source files
 
-`Plugin.cs` (settings), `Trails.cs` (scan, lines, dots), `Doors.cs` (doors, ship, entered door, elevator), `Router.cs` + `Hazards.cs` (routes), `NetworkMarker.cs`, `LobbyCompat.cs`, `LethalConfigSupport.cs`. `SelfTest/SelfTest.cs` is the game test, in Debug builds only (the Release build leaves the folder out; `tools/package_release.py` decompiles the release DLL and refuses test code).
+`Plugin.cs` (settings), `Trails.cs` (scan, lines, dots), `Monitor.cs` (lines on the ship's monitor), `Doors.cs` (doors, ship, entered door, elevator), `Router.cs` + `Hazards.cs` (routes), `NetworkMarker.cs`, `LobbyCompat.cs`, `LethalConfigSupport.cs`. `SelfTest/SelfTest.cs` is the game test, in Debug builds only (the Release build leaves the folder out; `tools/package_release.py` decompiles the release DLL and refuses test code).
 
 ## Building
 
 `python -I tools/package_release.py`: Release build against the game's `Managed` folder and a profile with BepInEx, LethalConfig and LobbyCompatibility (paths in the csproj), the test-code check, and the Thunderstore-format zip. `tools/make_icon.py` draws the icon.
 
 ## Testing
+
+**0.2.0** (2026-12-08; Modpack Harmonizer 0.1.23, Core essentials, LobbyCompatibility, Blame Finder):
+
+- **Solo, March** (fog, then clear), two runs: all 19 checks passed in each. New checks: 5 monitor lines (main entrance to the ship, 3 fire exits, the followed player to the ship), on layer 14 (MapRadar), which the radar camera draws and the player's camera doesn't; scan switched off leaves the monitor lines; monitor switched off leaves the scan lines. The test saved what the radar camera sees (`docs/monitor.png`, zoomed out). Run 2 has the brighter, wider lines.
+- **Two game copies over LAN (Vow)**: the monitor checks passed on both sides; client 19 of 19, host 17 of 19: the smoke test carried the host back to the ship to collect scrap in the middle of the inside checks, so two inside scans ran from the ship (one line, as expected there). 0 host/client differences.
 
 **0.1.1** (2026-12-06 night; same setup, Modpack Harmonizer 0.1.18):
 

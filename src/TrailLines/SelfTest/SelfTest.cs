@@ -176,6 +176,32 @@ namespace TrailLinesMod
                 ScreenCapture.CaptureScreenshot(Path.Combine(shots, $"{moon}-1-outside.png"));
                 yield return new WaitForSeconds(life);
 
+                // 2a. the ship's monitor (0.2.0): main entrance to the ship, the ship to each fire exit, and the followed player (us) to the ship
+                var screen = sor.mapScreen;
+                Fact("monitor_target", screen.targetedPlayer == p ? "us" : screen.targetedPlayer?.playerUsername ?? "a radar booster");
+                if (screen.targetedPlayer != p) { screen.SwitchRadarTargetAndSync((int)p.playerClientId); yield return new WaitForSeconds(1f); }
+                yield return new WaitForSeconds(5f);   // one route a frame, the followed line every 2 s
+                var mon = Monitor.Instance;
+                bool farFromShip = ship != null && (ship.Value - p.transform.position).magnitude > 12f;
+                int wantMon = 1 + fires + (farFromShip ? 1 : 0);
+                Check("monitor_lines", mon.LineCount == wantMon, $"{mon.LineCount} lines on the monitor (expected {wantMon}: main to ship, {fires} fire exits{(farFromShip ? ", us to the ship" : "")}): {string.Join(", ", mon.Lines.Where(x => x.Value != null && x.Value.enabled).Select(x => $"{x.Key} {x.Value.positionCount} points"))}");
+                var eyes = p.gameplayCamera;
+                Check("monitor_only", mon.Layer >= 0 && (eyes.cullingMask & (1 << mon.Layer)) == 0 && (screen.mapCamera.cullingMask & (1 << mon.Layer)) != 0,
+                    $"layer {mon.Layer} ({LayerMask.LayerToName(mon.Layer)}): radar camera draws it, your own camera doesn't");
+                MapShot(screen.mapCamera, Path.Combine(shots, $"{moon}-0-monitor.png"), 1f);
+                MapShot(screen.mapCamera, Path.Combine(shots, $"{moon}-0-monitor-wide.png"), 4f);
+                // each place has its own switch
+                Plugin.OnScan.Value = false;
+                yield return Scan();
+                Check("scan_off", tr.LineCount == 0 && mon.LineCount == wantMon, $"scan switched off: {tr.LineCount} scan lines, {mon.LineCount} monitor lines");
+                Plugin.OnScan.Value = true;
+                Plugin.OnMonitor.Value = false;
+                yield return null; yield return null;
+                yield return Scan();
+                Check("monitor_off", mon.LineCount == 0 && tr.LineCount > 0, $"monitor switched off: {mon.LineCount} monitor lines, {tr.LineCount} scan lines");
+                Plugin.OnMonitor.Value = true;
+                yield return new WaitForSeconds(life);
+
                 // 2b. every outdoor line switched on, for all three colours in one picture
                 Plugin.ShipToFireExits.Value = true; Plugin.YouToMainOutside.Value = true;
                 yield return Scan();
@@ -218,6 +244,26 @@ namespace TrailLinesMod
                 if (inDoor != null) inDoor.TeleportPlayer();
                 yield return new WaitForSeconds(1f);
                 Check("back_outside", !p.isInsideFactory, "left by the main entrance");
+            }
+
+            /// <summary>What the radar camera sees, to a PNG (zoom > 1 widens the view for one frame).</summary>
+            static void MapShot(Camera cam, string file, float zoom)
+            {
+                try
+                {
+                    var rt = cam.targetTexture;
+                    if (rt == null) { Plugin.Log.LogInfo("TL map shot: the radar camera has no texture"); return; }
+                    float size = cam.orthographicSize; bool was = cam.enabled;
+                    cam.orthographicSize = size * zoom; cam.Render(); cam.orthographicSize = size;
+                    var prev = RenderTexture.active; RenderTexture.active = rt;
+                    var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+                    tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); tex.Apply();
+                    RenderTexture.active = prev;
+                    File.WriteAllBytes(file, tex.EncodeToPNG());
+                    UnityEngine.Object.Destroy(tex);
+                    Plugin.Log.LogInfo($"TL map shot {Path.GetFileName(file)} ({rt.width}x{rt.height}, zoom {zoom})");
+                }
+                catch (Exception e) { Plugin.Log.LogInfo("TL map shot failed: " + e.Message); }
             }
 
             static IEnumerator Scan()

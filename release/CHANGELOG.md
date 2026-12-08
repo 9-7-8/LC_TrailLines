@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0
+- New: the lines on the ship's monitor. While the ship is landed, the radar map shows the way from the main entrance to the ship, from the ship to each fire exit, and from the player you're watching to the ship when they're outside. Same safe routes as the scan lines.
+- New settings: ShowWhenScanning and ShowOnShipMonitor turn the scan lines and the monitor lines on or off separately; [Monitor] has a switch for each monitor line.
+
 ## 0.1.1
 - New defaults: the way back. Inside, a line from you to the main entrance and on from the main entrance to the ship; outside, a line from you to the ship. Every other line (ship to fire exits, you to the main entrance outside, you to the door you came in, you to every exit) is still a setting, off by default.
 - New colours by where a line leads: to the main entrance green, to the ship blue, to a fire exit red (all settings).

@@ -15,10 +15,10 @@ namespace TrailLinesMod
     [BepInDependency(LobbyCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.1.1";
-        internal const string Description = "Scan to see glowing dotted lines on the ground showing the way back: inside to the main entrance (green), then to the ship (blue); outside straight to the ship. Routes avoid quicksand and water.";
+        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.2.0";
+        internal const string Description = "Scan to see glowing dotted lines on the ground showing the way back: inside to the main entrance (green), then to the ship (blue); outside straight to the ship. The ship's monitor shows the ways to the ship and the fire exits too. Routes avoid quicksand and water.";
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, YouToMainInside, MainToShip, YouToShip, YouToMainOutside, ShipToFireExits,
+        internal static ConfigEntry<bool> Enabled, OnScan, OnMonitor, MonitorMainToShip, MonitorFireExits, MonitorFollowed, YouToMainInside, MainToShip, YouToShip, YouToMainOutside, ShipToFireExits,
             YouToEnteredDoor, YouToEveryExit, AvoidQuicksand, AvoidWater, AvoidDeathPits, AvoidMines;
         internal static ConfigEntry<string> MainColor, ShipColor, FireColor;
         internal static ConfigEntry<float> ShowSeconds, FadeSeconds, DotSize, DotSpacing, Glow, HazardMargin, MaxDetour;
@@ -29,7 +29,17 @@ namespace TrailLinesMod
         {
             Log = Logger;
             Enabled = Config.Bind("General", "Enabled", true,
-                "Turn the trail lines on or off. When on, every scan (the scan button) shows the lines switched on under [Routes] for a few seconds.");
+                "Turn Trail Lines on or off completely. The two switches below turn its two places on or off one by one.");
+            OnScan = Config.Bind("General", "ShowWhenScanning", true,
+                "When you scan (the scan button), the lines switched on under [Lines] glow on the ground for a few seconds. Off: scanning shows no lines (the ship's monitor still can).");
+            OnMonitor = Config.Bind("General", "ShowOnShipMonitor", true,
+                "While the ship is landed, the radar map on the ship's monitor shows the lines switched on under [Monitor], so whoever stays on the ship can guide people. Off: nothing on the monitor (scanning still can).");
+            MonitorMainToShip = Config.Bind("Monitor", "MainEntranceToShip", true,
+                "On the ship's monitor: the way from the main entrance to the ship (blue).");
+            MonitorFireExits = Config.Bind("Monitor", "ShipToFireExits", true,
+                "On the ship's monitor: the way from the ship to each fire exit (red).");
+            MonitorFollowed = Config.Bind("Monitor", "FollowedToShip", true,
+                "On the ship's monitor: while the player (or radar booster) the monitor follows is outside, the way from them to the ship (blue), updated every couple of seconds. Inside the facility the game already draws its own line to the main entrance.");
 
             // 0.1.1: new section and key names, so a 0.1.0 settings file gets the new defaults (old keys are dropped below)
             YouToMainInside = Config.Bind("Lines", "YouToMainEntranceInside", true,
@@ -80,7 +90,8 @@ namespace TrailLinesMod
                 new AcceptableValueRange<float>(1.2f, 10f)));
 
             LethalConfigSupport.TryRegister(Config, Description, Logger,
-                "General/Enabled", "Lines/YouToMainEntranceInside", "Lines/MainEntranceToShip", "Lines/YouToShip", "Lines/YouToMainEntranceOutside",
+                "General/Enabled", "General/ShowWhenScanning", "General/ShowOnShipMonitor", "Monitor/MainEntranceToShip", "Monitor/ShipToFireExits",
+                "Monitor/FollowedToShip", "Lines/YouToMainEntranceInside", "Lines/MainEntranceToShip", "Lines/YouToShip", "Lines/YouToMainEntranceOutside",
                 "Lines/ShipToFireExits", "Lines/YouToEnteredDoor", "Lines/YouToEveryExit", "Look/MainEntranceLineColor", "Look/ShipLineColor",
                 "Look/FireExitLineColor", "Look/ShowSeconds", "Look/FadeSeconds", "Look/DotSize",
                 "Look/DotSpacing", "Look/Glow", "Safety/AvoidQuicksand", "Safety/AvoidWater", "Safety/AvoidDeathPits", "Safety/AvoidMines",
@@ -93,6 +104,7 @@ namespace TrailLinesMod
             var go = new GameObject("TrailLines") { hideFlags = HideFlags.HideAndDontSave };
             DontDestroyOnLoad(go);
             go.AddComponent<Trails>();
+            go.AddComponent<Monitor>();
 #if DEBUG
             SelfTest.Start(harmony);
 #endif
