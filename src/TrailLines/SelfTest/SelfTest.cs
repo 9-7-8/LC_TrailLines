@@ -202,6 +202,30 @@ namespace TrailLinesMod
                 Plugin.OnMonitor.Value = true;
                 yield return new WaitForSeconds(life);
 
+                // 2a. how the crew gets the lines (5gx, her answer Q37): Store = only once bought; CompanyRnD without it = free
+                var reg = LethalLib.Modules.Unlockables.registeredUnlockables.FirstOrDefault(r => r.unlockable.unlockableName == Unlock.Name);
+                Check("store_hidden_when_free", reg != null && reg.disabled, reg == null ? "not registered" : $"disabled={reg.disabled}");
+                var u = sor.unlockablesList.unlockables.FirstOrDefault(x => x.unlockableName == Unlock.Name);
+                Plugin.UnlockedBy.Value = UnlockBy.Store;
+                yield return null; yield return null;
+                yield return Scan();
+                Check("store_not_bought", tr.LineCount == 0 && mon.LineCount == 0 && reg != null && !reg.disabled && reg.price == Plugin.StorePrice.Value,
+                    $"not bought: {tr.LineCount} scan lines, {mon.LineCount} monitor lines, in the store {reg != null && !reg.disabled} at {reg?.price}");
+                yield return new WaitForSeconds(life);
+                if (u != null) u.hasBeenUnlockedByPlayer = true;
+                yield return null; yield return null;
+                yield return Scan();
+                Check("store_bought", tr.LineCount > 0 && mon.LineCount == wantMon, $"bought: {tr.LineCount} scan lines, {mon.LineCount} monitor lines");
+                if (u != null) u.hasBeenUnlockedByPlayer = false;
+                yield return new WaitForSeconds(life);
+                bool crd = BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Unlock.CrdGuid);
+                Plugin.UnlockedBy.Value = UnlockBy.CompanyRnD;
+                yield return null; yield return null;
+                yield return Scan();
+                Check(crd ? "crd_not_researched" : "crd_missing_free", crd ? tr.LineCount == 0 : tr.LineCount > 0, $"{(crd ? "Company R&D installed, not researched" : "no Company R&D")}: {tr.LineCount} scan lines");
+                Plugin.UnlockedBy.Value = UnlockBy.Free;
+                yield return new WaitForSeconds(life);
+
                 // 2b. every outdoor line switched on, for all three colours in one picture
                 Plugin.ShipToFireExits.Value = true; Plugin.YouToMainOutside.Value = true;
                 yield return Scan();

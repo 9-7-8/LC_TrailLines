@@ -11,16 +11,20 @@ namespace TrailLinesMod
     /// the door you came in or to every exit are settings, off by default. They stay a couple of seconds, then fade. Outdoor routes go around quicksand, deep water,
     /// death pits and mines. Everything is drawn on your own screen; everyone in the lobby needs the mod.</summary>
     [BepInPlugin(Guid, Name, Version)]
+    [BepInDependency("evaisa.lethallib")]
+    [BepInDependency(Unlock.CrdGuid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(LethalConfigSupport.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(LobbyCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.2.0";
+        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.3.0";
         internal const string Description = "Scan to see glowing dotted lines on the ground showing the way back: inside to the main entrance (green), then to the ship (blue); outside straight to the ship. The ship's monitor shows the ways to the ship and the fire exits too. Routes avoid quicksand and water.";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, OnScan, OnMonitor, MonitorMainToShip, MonitorFireExits, MonitorFollowed, YouToMainInside, MainToShip, YouToShip, YouToMainOutside, ShipToFireExits,
             YouToEnteredDoor, YouToEveryExit, AvoidQuicksand, AvoidWater, AvoidDeathPits, AvoidMines;
         internal static ConfigEntry<string> MainColor, ShipColor, FireColor;
+        internal static ConfigEntry<UnlockBy> UnlockedBy;
+        internal static ConfigEntry<int> StorePrice;
         internal static ConfigEntry<float> ShowSeconds, FadeSeconds, DotSize, DotSpacing, Glow, HazardMargin, MaxDetour;
 
         internal static bool On => Enabled == null || Enabled.Value;
@@ -30,6 +34,10 @@ namespace TrailLinesMod
             Log = Logger;
             Enabled = Config.Bind("General", "Enabled", true,
                 "Turn Trail Lines on or off completely. The two switches below turn its two places on or off one by one.");
+            UnlockedBy = Config.Bind("General", "UnlockedBy", UnlockBy.Free,
+                "How the crew gets the lines. Free: they just work. Store: bought once in the store (a ship upgrade, kept until the crew is fired). CompanyRnD: researched with Company R&D (if it isn't installed, they work for free and the log says so once). The host's choice applies to everyone.");
+            StorePrice = Config.Bind("General", "StorePrice", 150, new ConfigDescription(
+                "What the lines cost in the store when UnlockedBy is Store. The host's price applies to everyone.", new AcceptableValueRange<int>(0, 10000)));
             OnScan = Config.Bind("General", "ShowWhenScanning", true,
                 "When you scan (the scan button), the lines switched on under [Lines] glow on the ground for a few seconds. Off: scanning shows no lines (the ship's monitor still can).");
             OnMonitor = Config.Bind("General", "ShowOnShipMonitor", true,
@@ -90,7 +98,7 @@ namespace TrailLinesMod
                 new AcceptableValueRange<float>(1.2f, 10f)));
 
             LethalConfigSupport.TryRegister(Config, Description, Logger,
-                "General/Enabled", "General/ShowWhenScanning", "General/ShowOnShipMonitor", "Monitor/MainEntranceToShip", "Monitor/ShipToFireExits",
+                "General/Enabled", "General/UnlockedBy", "General/StorePrice", "General/ShowWhenScanning", "General/ShowOnShipMonitor", "Monitor/MainEntranceToShip", "Monitor/ShipToFireExits",
                 "Monitor/FollowedToShip", "Lines/YouToMainEntranceInside", "Lines/MainEntranceToShip", "Lines/YouToShip", "Lines/YouToMainEntranceOutside",
                 "Lines/ShipToFireExits", "Lines/YouToEnteredDoor", "Lines/YouToEveryExit", "Look/MainEntranceLineColor", "Look/ShipLineColor",
                 "Look/FireExitLineColor", "Look/ShowSeconds", "Look/FadeSeconds", "Look/DotSize",
@@ -101,6 +109,8 @@ namespace TrailLinesMod
             var harmony = new Harmony(Guid);
             harmony.PatchAll(typeof(NetworkMarker));
             harmony.PatchAll(typeof(Doors));
+            Unlock.Register();
+            harmony.PatchAll(typeof(Unlock));
             var go = new GameObject("TrailLines") { hideFlags = HideFlags.HideAndDontSave };
             DontDestroyOnLoad(go);
             go.AddComponent<Trails>();

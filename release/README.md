@@ -29,6 +29,10 @@ Whoever stays on the ship sees the routes on the **radar monitor** while the shi
 
 Scan lines and monitor lines each have their own on/off switch.
 
+## Free, bought, or researched
+
+By default the lines just work. Want them to be earned? Set `UnlockedBy` to **Store** and the crew buys them once as a ship upgrade (150 credits, or your price), or to **CompanyRnD** and they become a research project in Company R&D.
+
 ## It leads you around danger
 
 Plain pathfinding walks you straight into the mud. Trail Lines goes **around quicksand pits** (rain leaves them all over a moon), **around deep water** you could drown in (over the bridge or along the shore), around **death drops** and **landmines**, as long as the detour isn't silly. Where there's no safe way, the line takes the shortest crossing.

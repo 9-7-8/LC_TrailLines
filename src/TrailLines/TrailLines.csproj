@@ -5,7 +5,7 @@
     <RootNamespace>TrailLinesMod</RootNamespace>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <!-- no debug file: it would put this PC's folder path inside the DLL -->
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
@@ -22,6 +22,7 @@
     <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.2" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <Reference Include="LethalLib"><HintPath>$(Pack)\BepInEx\plugins\Evaisa-LethalLib\LethalLib\LethalLib.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="LethalConfig"><HintPath>$(Pack)\BepInEx\plugins\AinaVT-LethalConfig\LethalConfig\LethalConfig.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="LobbyCompatibility"><HintPath>$(Pack)\BepInEx\plugins\BMX-LobbyCompatibility\LobbyCompatibility\BMX.LobbyCompatibility.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="BepInEx"><HintPath>$(Pack)\BepInEx\core\BepInEx.dll</HintPath><Private>false</Private></Reference>

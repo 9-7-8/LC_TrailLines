@@ -9,7 +9,7 @@ A Lethal Company (v81) BepInEx mod: press scan and glowing dotted lines on the g
 - **On the ship's monitor** (0.2.0), while the ship is landed: the main entrance to the ship (blue), the ship to each fire exit (red), and the player the monitor follows to the ship while they're outside (blue), so whoever stays on the ship can talk people back.
 - Scan lines and monitor lines each have their own switch (`ShowWhenScanning`, `ShowOnShipMonitor`).
 
-GUID `nine78.traillines`, Thunderstore name `Trail_Lines`, version 0.2.0 (GitHub pre-release; not on Thunderstore). No dependencies besides BepInEx. Soft: LethalConfig (every setting), LobbyCompatibility (registered as Everyone / Minor). Licence GPL-3.0. Player-facing page: [`release/README.md`](release/README.md).
+GUID `nine78.traillines`, Thunderstore name `Trail_Lines`, version 0.3.0 (GitHub pre-release; not on Thunderstore). Depends on LethalLib (since 0.3.0, for the optional store unlock). Soft: LethalConfig (every setting), LobbyCompatibility (registered as Everyone / Minor), Company R&D (the optional research unlock). Licence GPL-3.0. Player-facing page: [`release/README.md`](release/README.md).
 
 It is meant to replace indoor exit-line mods (for example ExitLineFromEnteredDoor) as well as add the outdoor lines; it is our own code and art, nothing is taken from another mod. Running both at once works but shows two lines indoors.
 
@@ -40,6 +40,14 @@ The game's walking map (Unity NavMesh) doesn't mark quicksand: rain's quicksand 
 4. **Never worse than the plain path:** when the detours ran out of time or room, the game's own path (no area costs) is measured too, and kept if it touches less hazard.
 5. **Gaps:** if the NavMesh doesn't reach the door, the line ends where walking ends, with a straight piece only when the rest is under 15 m.
 
+### How the crew gets the lines (`Unlock.cs`, 0.3.0)
+
+`UnlockedBy` (host's value): **Free** (default: they just work), **Store** (bought once, `StorePrice` credits, default 150) or **CompanyRnD** (researched with Company R&D). The user's answer to queue question 37 (2026-12-08): "Yes, and 150 credits, but the cost can also be changed in the config"; the Company R&D option lives in this mod (question 39).
+- **Store:** a LethalLib ship upgrade that spawns nothing (`unlockableType 1`, no prefab), so the game buys, syncs, saves and clears it on firing. Its entry is hidden (`RegisteredUnlockable.disabled`) unless `UnlockedBy` is Store; buying it anyway (by its word) says why and charges nothing. Owned = the unlockable's `hasBeenUnlockedByPlayer`.
+- **CompanyRnD:** when Company R&D is installed, Awake calls `CompanyRnD.Api.AddUnlock("traillines", "Trail Lines", ..., tags navigation + light)` by reflection, and `Api.IsResearched("traillines")` decides. Without Company R&D the lines work for free and one warning goes to the log (the rule for every Company R&D option).
+- **Sync:** clients ask the host for `UnlockedBy` and `StorePrice` on joining (named messages `nine78.traillines.ask` / `.settings`); the host sends them again when either changes.
+- While locked, neither the scan lines nor the monitor lines show.
+
 ### Everyone needs it
 
 The lines help one player find their way, so everyone in the lobby must have the mod (Thunderstore's fairness rule). An empty network prefab with this mod's own ID (`NetworkMarker.cs`, added in a `GameNetworkManager.Start` postfix) goes into the game's prefab list, which the game compares when someone joins, so mixed lobbies are refused. LobbyCompatibility, when installed, lists it as required by everyone (same minor version).
@@ -51,6 +59,10 @@ The lines help one player find their way, so everyone in the lobby must have the
 | `EntranceTeleport.TeleportPlayer` | postfix | Remember which door the local player went in through (it runs only for the player using the door). |
 | `StartOfRound.ShipHasLeft` | postfix | Forget that door when the ship leaves. |
 | `GameNetworkManager.Start` | postfix | Register the network marker. |
+| `Terminal.Start` | postfix | Put the host's price and the store entry's hidden state on the store (0.3.0). |
+| `Terminal.LoadNewNodeIfAffordable` | prefix | When the lines aren't sold on this ship, buying them shows why instead (0.3.0; skips the original only then). |
+| `StartOfRound.Start` | postfix | Register the host-settings messages; a client asks for them (0.3.0). |
+| `StartOfRound.OnDestroy` | prefix | Unregister them (0.3.0). |
 
 ## Settings
 
@@ -59,6 +71,8 @@ All in `nine78.traillines.cfg` and in LethalConfig; all apply at once. 0.1.1 ren
 | Section | Setting | Default | Meaning |
 |---|---|---|---|
 | General | Enabled | true | Trail Lines on or off completely. |
+| General | UnlockedBy | Free | Free, Store (bought once) or CompanyRnD (researched; free without Company R&D). Host's value. |
+| General | StorePrice | 150 | Store price when UnlockedBy is Store. Host's value. |
 | General | ShowWhenScanning | true | Lines on the ground when you scan (the [Lines] below). |
 | General | ShowOnShipMonitor | true | Lines on the ship's monitor while landed (the [Monitor] below). |
 | Monitor | MainEntranceToShip | true | Monitor: the main entrance to the ship (blue). |
@@ -79,7 +93,7 @@ All in `nine78.traillines.cfg` and in LethalConfig; all apply at once. 0.1.1 ren
 
 ## Source files
 
-`Plugin.cs` (settings), `Trails.cs` (scan, lines, dots), `Monitor.cs` (lines on the ship's monitor), `Doors.cs` (doors, ship, entered door, elevator), `Router.cs` + `Hazards.cs` (routes), `NetworkMarker.cs`, `LobbyCompat.cs`, `LethalConfigSupport.cs`. `SelfTest/SelfTest.cs` is the game test, in Debug builds only (the Release build leaves the folder out; `tools/package_release.py` decompiles the release DLL and refuses test code).
+`Plugin.cs` (settings), `Unlock.cs` (Free / Store / Company R&D, host sync), `Trails.cs` (scan, lines, dots), `Monitor.cs` (lines on the ship's monitor), `Doors.cs` (doors, ship, entered door, elevator), `Router.cs` + `Hazards.cs` (routes), `NetworkMarker.cs`, `LobbyCompat.cs`, `LethalConfigSupport.cs`. `SelfTest/SelfTest.cs` is the game test, in Debug builds only (the Release build leaves the folder out; `tools/package_release.py` decompiles the release DLL and refuses test code).
 
 ## Building
 

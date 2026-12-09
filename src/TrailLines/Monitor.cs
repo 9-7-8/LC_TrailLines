@@ -52,7 +52,7 @@ namespace TrailLinesMod
         {
             var sor = StartOfRound.Instance;
             var screen = sor != null ? sor.mapScreen : null;
-            if (!Plugin.On || !Plugin.OnMonitor.Value || sor == null || screen == null || screen.mapCamera == null
+            if (!Plugin.On || !Plugin.OnMonitor.Value || !Unlock.Ready || sor == null || screen == null || screen.mapCamera == null
                 || sor.inShipPhase || !sor.shipHasLanded || sor.shipIsLeaving)
             { ClearAll(); return; }
             if (!Ready(screen)) { ClearAll(); return; }

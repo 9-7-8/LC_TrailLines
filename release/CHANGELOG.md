@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+- New: choose how the crew gets the lines with `UnlockedBy`: Free (the default, as before), Store (a ship upgrade bought once, `StorePrice` 150 by default) or CompanyRnD (a research project in Company R&D; without Company R&D they're free and the log says so once). The host's choice and price apply to everyone.
+- Now needs LethalLib (for the store upgrade).
+
 ## 0.2.0
 - New: the lines on the ship's monitor. While the ship is landed, the radar map shows the way from the main entrance to the ship, from the ship to each fire exit, and from the player you're watching to the ship when they're outside. Same safe routes as the scan lines.
 - New settings: ShowWhenScanning and ShowOnShipMonitor turn the scan lines and the monitor lines on or off separately; [Monitor] has a switch for each monitor line.
