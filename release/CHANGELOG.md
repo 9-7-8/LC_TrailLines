@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.1
+- Smaller: one game patch fewer. The door you came in by is remembered for that landing by the day's map seed, instead of being cleared when the ship leaves. No change in what you see.
+
 ## 0.3.0
 - New: choose how the crew gets the lines with `UnlockedBy`: Free (the default, as before), Store (a ship upgrade bought once, `StorePrice` 150 by default) or CompanyRnD (a research project in Company R&D; without Company R&D they're free and the log says so once). The host's choice and price apply to everyone.
 - Now needs LethalLib (for the store upgrade).

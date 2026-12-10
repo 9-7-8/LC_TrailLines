@@ -17,7 +17,7 @@ namespace TrailLinesMod
     [BepInDependency(LobbyCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.3.0";
+        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.3.1";
         internal const string Description = "Scan to see glowing dotted lines on the ground showing the way back: inside to the main entrance (green), then to the ship (blue); outside straight to the ship. The ship's monitor shows the ways to the ship and the fire exits too. Routes avoid quicksand and water.";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, OnScan, OnMonitor, MonitorMainToShip, MonitorFireExits, MonitorFollowed, YouToMainInside, MainToShip, YouToShip, YouToMainOutside, ShipToFireExits,

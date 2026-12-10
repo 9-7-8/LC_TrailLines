@@ -17,6 +17,7 @@ Game v81, Debug build (the release build without the game test), Modpack Builder
 | 2026-12-08 | 0.2.0 two game copies over LAN | Vow | 2 | | | | client 19 of 19, host 17 of 19 (the smoke test took the host to the ship to collect scrap during the inside checks); monitor checks passed on both; 0 host/client differences | none |
 | 2026-12-08 | 0.3.0 solo, run 1 (no Company R&D) | March, rain | 1 | | | 51 ms | 24 of 24, incl. store hidden when Free, none until bought, lines once bought, CompanyRnD without it = free + one warning | none |
 | 2026-12-08 | 0.3.0 solo, run 2 (with Company R&D) | March, rain | 1 | | | | 24 of 24, incl. Company R&D adds the project and the lines stay off until researched | none |
+| 2026-12-09 | 0.3.1 solo (one patch fewer) | March, rain | 1 | | | 34 ms | 24 of 24, incl. entered_main | none |
 | 2026-12-08 | 0.3.0 two game copies over LAN | Vow | 2 | | | | 0 host/client differences; the client got the host's UnlockedBy and price | none |
 
 Checks added in 0.2.0: the ship's monitor shows the main entrance to the ship, one line per fire exit and the followed player to the ship (when away from it); those lines are on a layer the radar camera draws and the player's camera doesn't; with ShowWhenScanning off a scan shows nothing and the monitor keeps its lines; with ShowOnShipMonitor off the monitor shows nothing and a scan still does. A picture of the radar camera is saved.

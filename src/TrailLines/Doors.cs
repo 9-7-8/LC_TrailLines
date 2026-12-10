@@ -16,10 +16,13 @@ namespace TrailLinesMod
     /// <summary>Where the doors are. Each facility door is a pair of EntranceTeleports: the outside one
     /// (isEntranceToBuilding) and the inside one, with the same entranceId (0 = main entrance, others = fire exits).
     /// Remembers which door the local player last went in through (EntranceTeleport.TeleportPlayer runs only for the
-    /// player using the door).</summary>
+    /// player using the door). It counts for that landing only: the day's map seed is noted with it, and a new landing
+    /// has a new seed.</summary>
     internal static class Doors
     {
-        internal static int LastEnteredId = -1;
+        static int lastId = -1, lastSeed;
+        internal static int LastEnteredId =>
+            lastId >= 0 && StartOfRound.Instance != null && StartOfRound.Instance.randomMapSeed == lastSeed ? lastId : -1;
         static EntranceTeleport[] all;
         static float foundAt = -999f;
         static int foundLevel = -1;
@@ -27,11 +30,10 @@ namespace TrailLinesMod
         [HarmonyPostfix, HarmonyPatch(typeof(EntranceTeleport), nameof(EntranceTeleport.TeleportPlayer))]
         static void Used(EntranceTeleport __instance)
         {
-            if (__instance != null && __instance.isEntranceToBuilding) LastEnteredId = __instance.entranceId;
+            if (__instance == null || !__instance.isEntranceToBuilding || StartOfRound.Instance == null) return;
+            lastId = __instance.entranceId;
+            lastSeed = StartOfRound.Instance.randomMapSeed;
         }
-
-        [HarmonyPostfix, HarmonyPatch(typeof(StartOfRound), nameof(StartOfRound.ShipHasLeft))]
-        static void Left() => LastEnteredId = -1;
 
         static void Refresh()
         {

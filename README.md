@@ -9,7 +9,7 @@ A Lethal Company (v81) BepInEx mod: press scan and glowing dotted lines on the g
 - **On the ship's monitor** (0.2.0), while the ship is landed: the main entrance to the ship (blue), the ship to each fire exit (red), and the player the monitor follows to the ship while they're outside (blue), so whoever stays on the ship can talk people back.
 - Scan lines and monitor lines each have their own switch (`ShowWhenScanning`, `ShowOnShipMonitor`).
 
-GUID `nine78.traillines`, Thunderstore name `Trail_Lines`, version 0.3.0 (GitHub pre-release; not on Thunderstore). Depends on LethalLib (since 0.3.0, for the optional store unlock). Soft: LethalConfig (every setting), LobbyCompatibility (registered as Everyone / Minor), Company R&D (the optional research unlock). Licence GPL-3.0. Player-facing page: [`release/README.md`](release/README.md).
+GUID `nine78.traillines`, Thunderstore name `Trail_Lines`, version 0.3.1 (GitHub pre-release; not on Thunderstore). Depends on LethalLib (since 0.3.0, for the optional store unlock). Soft: LethalConfig (every setting), LobbyCompatibility (registered as Everyone / Minor), Company R&D (the optional research unlock). Licence GPL-3.0. Player-facing page: [`release/README.md`](release/README.md).
 
 It is meant to replace indoor exit-line mods (for example ExitLineFromEnteredDoor) as well as add the outdoor lines; it is our own code and art, nothing is taken from another mod. Running both at once works but shows two lines indoors.
 
@@ -56,8 +56,7 @@ The lines help one player find their way, so everyone in the lobby must have the
 
 | Method | Patch | Why |
 |---|---|---|
-| `EntranceTeleport.TeleportPlayer` | postfix | Remember which door the local player went in through (it runs only for the player using the door). |
-| `StartOfRound.ShipHasLeft` | postfix | Forget that door when the ship leaves. |
+| `EntranceTeleport.TeleportPlayer` | postfix | Remember which door the local player went in through (it runs only for the player using the door), with the day's map seed: it counts for that landing only. (Up to 0.3.0 a `StartOfRound.ShipHasLeft` postfix cleared it instead.) |
 | `GameNetworkManager.Start` | postfix | Register the network marker. |
 | `Terminal.Start` | postfix | Put the host's price and the store entry's hidden state on the store (0.3.0). |
 | `Terminal.LoadNewNodeIfAffordable` | prefix | When the lines aren't sold on this ship, buying them shows why instead (0.3.0; skips the original only then). |
@@ -100,6 +99,10 @@ All in `nine78.traillines.cfg` and in LethalConfig; all apply at once. 0.1.1 ren
 `python -I tools/package_release.py`: Release build against the game's `Managed` folder and a profile with BepInEx, LethalConfig and LobbyCompatibility (paths in the csproj), the test-code check, and the Thunderstore-format zip. `tools/make_icon.py` draws the icon.
 
 ## Testing
+
+**0.3.1** (2026-12-09; one game patch fewer, 5gy slim; Core essentials, LobbyCompatibility, Blame Finder): solo, March in rain,
+Debug build: all 24 checks passed, including `entered_main` (the door you came in by is remembered) and the inside
+lines that use it. Blame Finder: one known LethalLevelLoader error, nothing from Trail Lines.
 
 **0.2.0** (2026-12-08; Modpack Harmonizer 0.1.23, Core essentials, LobbyCompatibility, Blame Finder):
 
