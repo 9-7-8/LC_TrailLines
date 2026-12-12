@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 0.4.0
 - New: the lines are small v-shaped arrows lying on the ground, pointing towards the facility's entrance (the main entrance or a fire exit; on a line to the ship that doesn't touch an entrance, towards the ship). `InsideMarkers` and `OutsideMarkers` choose Arrows or Dots separately; `ArrowSize` sets their width.
 - Steep moons: markers are put on the ground through the walking map first, so they no longer sink into slopes or float over dips where the old short ray missed.
 - Steep moons: lines go around very steep slopes instead of climbing them (`AvoidSteepSlopes`, on; `SteepSlopeAngle`, 45 degrees). Stairs stay in.
