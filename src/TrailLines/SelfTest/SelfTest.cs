@@ -106,6 +106,7 @@ namespace TrailLinesMod
                 if (ship != null) starts.Add(ship.Value);
                 int step = Math.Max(1, nodes.Count / 14);
                 for (int i = 0; i < nodes.Count && starts.Count < 15; i += step) starts.Add(nodes[i]);
+                int gSamples = 0, gOldOff = 0, gNewOff = 0; float gOldMax = 0f, gNewMax = 0f;
                 float plainHaz = 0, routeHaz = 0, plainLen = 0, routeLen = 0; double maxMs = 0, sumMs = 0; int routes = 0, noRoute = 0, worse = 0;
                 var perKind = new Dictionary<HazardKind, float>();
                 var raw = new NavMeshPath();
@@ -129,6 +130,7 @@ namespace TrailLinesMod
                             }
                         }
                         routes++;
+                        GroundCount(r.Corners, ref gSamples, ref gOldOff, ref gNewOff, ref gOldMax, ref gNewMax);
                         plainHaz += ph; routeHaz += r.HazardMeters; plainLen += pl; routeLen += r.Length;
                         maxMs = Math.Max(maxMs, r.Ms); sumMs += r.Ms;
                         if (r.HazardMeters > ph + 0.5f) worse++;
@@ -138,9 +140,12 @@ namespace TrailLinesMod
                     }
                 Fact("plain_in_hazards_by_kind", string.Join(", ", perKind.Select(kv => $"{kv.Key} {kv.Value:F0} m")));
                 Fact("routes", $"{routes} routed, {noRoute} without a NavMesh path");
+                Fact("steep_slopes", $"{hz.Count(HazardKind.Steep)} very steep stretches found (steeper than {Plugin.SteepAngle.Value:F0} degrees)");
                 Fact("in_hazard_m", $"plain {plainHaz:F1} -> lines {routeHaz:F1}");
                 Fact("length_m", $"plain {plainLen:F0} -> lines {routeLen:F0} (+{(plainLen > 0 ? (routeLen / plainLen - 1) * 100 : 0):F0}%)");
                 Fact("ms", $"avg {(routes > 0 ? sumMs / routes : 0):F1}, max {maxMs:F1}");
+                Fact("ground", $"{gSamples} marker spots on the swept lines; more than 0.4 m off the ground: 0.3.1's ray {gOldOff} (worst {gOldMax:F1} m), now {gNewOff} (worst {gNewMax:F1} m)");
+                Check("on_the_ground", gNewOff <= gOldOff && gNewOff <= Math.Max(2, gSamples / 100), $"{gNewOff} of {gSamples} markers off the ground (0.3.1: {gOldOff})");
                 Check("routes_found", routes > 0, $"{routes} routes");
                 Check("never_worse", worse == 0, $"{worse} lines nearer hazards than the plain path");
                 Check("fast_enough", maxMs < 120, $"slowest line {maxMs:F0} ms (one line per frame)");
@@ -289,6 +294,36 @@ namespace TrailLinesMod
                 }
                 catch (Exception e) { Plugin.Log.LogInfo("TL map shot failed: " + e.Message); }
             }
+
+            /// <summary>Steep moons (her report 2026-12-12): every DotSpacing metres along a line, where 0.3.1's short ray and
+            /// the new walking-map snap put a marker, against the real ground there (a ray from 3 m above to 3 m below).</summary>
+            static void GroundCount(List<Vector3> corners, ref int n, ref int oldOff, ref int newOff, ref float oldMax, ref float newMax)
+            {
+                int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
+                float step = Plugin.DotSpacing.Value, walked = 0f, next = step * 0.5f;
+                for (int i = 1; i < corners.Count; i++)
+                {
+                    Vector3 a = corners[i - 1], b = corners[i];
+                    float len = Vector3.Distance(a, b);
+                    for (; next <= walked + len; next += step)
+                    {
+                        var pos = Vector3.Lerp(a, b, len > 0f ? (next - walked) / len : 0f);
+                        var o = Trails.OldGround(pos, mask);
+                        Trails.Ground(pos, mask, out var g, out _);
+                        float eo = Off(o, mask), en = Off(g, mask);
+                        if (float.IsNaN(eo) || float.IsNaN(en)) continue;
+                        n++;
+                        if (eo > 0.4f) oldOff++;
+                        if (en > 0.4f) newOff++;
+                        oldMax = Mathf.Max(oldMax, eo); newMax = Mathf.Max(newMax, en);
+                    }
+                    walked += len;
+                }
+            }
+
+            static float Off(Vector3 v, int mask) =>
+                // the first floor from 3 m above down to 3 m below (higher up are Titan's catwalks and overhangs); none = floating
+                Physics.Raycast(new Vector3(v.x, v.y + 3f, v.z), Vector3.down, out var hit, 6f, mask, QueryTriggerInteraction.Ignore) ? Mathf.Abs(v.y - hit.point.y) : 3f;
 
             static IEnumerator Scan()
             {

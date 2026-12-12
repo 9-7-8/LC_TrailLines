@@ -40,7 +40,7 @@ Plain pathfinding walks you straight into the mud. Trail Lines goes **around qui
 ## Feels like part of the game
 
 - Only shows when you scan, a couple of seconds, then fades: no clutter on your screen while you play.
-- The dots sit on the ground and run out towards the door as they appear.
+- Small v-shaped arrows sit on the ground and point towards the facility's entrance, also on steep moons (dots are a setting, inside and outside separately). They run out towards the door as they appear.
 - Every line can be switched on or off, and the colours, timing, dot size and what to avoid are all in **LethalConfig**.
 - Lost in the dark? The colours are bright enough to read on the darkest moons, through fog and rain.
 

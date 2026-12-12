@@ -18,6 +18,8 @@ Game v81, Debug build (the release build without the game test), Modpack Builder
 | 2026-12-08 | 0.3.0 solo, run 1 (no Company R&D) | March, rain | 1 | | | 51 ms | 24 of 24, incl. store hidden when Free, none until bought, lines once bought, CompanyRnD without it = free + one warning | none |
 | 2026-12-08 | 0.3.0 solo, run 2 (with Company R&D) | March, rain | 1 | | | | 24 of 24, incl. Company R&D adds the project and the lines stay off until researched | none |
 | 2026-12-09 | 0.3.1 solo (one patch fewer) | March, rain | 1 | | | 34 ms | 24 of 24, incl. entered_main | none |
+| 2026-12-12 | arrows + walking-map ground, run 1 | Titan, clear | 1 | none | 0 -> 0 | 1 ms | 23 of 24: on_the_ground failed, but the measure was wrong (a ray from 30 m up hit Titan's overhead structures); arrows inside and outside looked right | none |
+| 2026-12-12 | arrows + ground + steep slopes, run 2 | Titan, clear | 1 | 4 very steep stretches (over 45 degrees) | steep 225 m -> 1.8 m (+8% length) | 14 ms | 24 of 24; markers more than 0.4 m off the ground: 0.3.1's way 752 of 5,021, now 6 | none |
 | 2026-12-08 | 0.3.0 two game copies over LAN | Vow | 2 | | | | 0 host/client differences; the client got the host's UnlockedBy and price | none |
 
 Checks added in 0.2.0: the ship's monitor shows the main entrance to the ship, one line per fire exit and the followed player to the ship (when away from it); those lines are on a layer the radar camera draws and the player's camera doesn't; with ShowWhenScanning off a scan shows nothing and the monitor keeps its lines; with ShowOnShipMonitor off the monitor shows nothing and a scan still does. A picture of the radar camera is saved.

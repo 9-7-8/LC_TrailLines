@@ -4,12 +4,12 @@ using UnityEngine;
 
 namespace TrailLinesMod
 {
-    internal enum HazardKind { Quicksand, Water, DeathPit, Mine }
+    internal enum HazardKind { Quicksand, Water, DeathPit, Mine, Steep }
 
     internal sealed class Hazard
     {
         public HazardKind Kind;
-        public Collider Col;      // null for a mine (a point with a radius)
+        public Collider Col;      // null for a mine or a steep slope (a point with a radius)
         public bool Convex;       // ClosestPoint works; otherwise a downward ray finds the surface
         public Vector3 Point;
         public float Radius;
@@ -71,6 +71,14 @@ namespace TrailLinesMod
             Add(new Hazard { Kind = kind, Col = c, Convex = convex, Area = b });
         }
 
+        /// <summary>A very steep stretch of ground a line would climb (her ask 2026-12-12: "avoid very steep slopes
+        /// entirely"), found by Router while it routes. A circle over the stretch, so the usual detours go around it.</summary>
+        internal void AddSteep(Vector3 center, float radius)
+        {
+            float r = Mathf.Clamp(radius, 1.5f, 15f);
+            Add(new Hazard { Kind = HazardKind.Steep, Point = center, Radius = r, Area = new Bounds(center, new Vector3(2f * (r + Margin), 2f * (r + 3f), 2f * (r + Margin))) });
+        }
+
         void Add(Hazard h)
         {
             int i = All.Count;
@@ -105,7 +113,8 @@ namespace TrailLinesMod
             {
                 var d = p - h.Point;
                 float r = h.Radius + Margin;
-                return d.x * d.x + d.z * d.z < r * r && Mathf.Abs(d.y) < 3f;
+                // a steep slope rises or falls across its own circle, so its height check grows with it
+                return d.x * d.x + d.z * d.z < r * r && Mathf.Abs(d.y) < (h.Kind == HazardKind.Steep ? h.Radius + 3f : 3f);
             }
             if (h.Col == null || !h.Col) return false;
             if (h.Kind == HazardKind.Water)
@@ -133,6 +142,7 @@ namespace TrailLinesMod
                 case HazardKind.DeathPit: return 1000f;
                 case HazardKind.Mine: return 300f;
                 case HazardKind.Water: return 30f;
+                case HazardKind.Steep: return 20f;
                 default: return 30f;
             }
         }

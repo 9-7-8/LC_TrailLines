@@ -20,7 +20,7 @@ namespace TrailLinesMod
         {
             public List<Vector3> Corners;
             public float Length, HazardMeters, DirectLength, DirectHazardMeters;
-            public int Detours, Unavoidable, PathQueries;
+            public int Detours, Unavoidable, PathQueries, SteepFound;
             public bool Partial;
             public double Ms;
         }
@@ -64,6 +64,7 @@ namespace TrailLinesMod
             for (int round = 0; round < MaxRounds; round++)
             {
                 if (sw.Elapsed.TotalMilliseconds > TimeCapMs) break;   // never stall the game for one line
+                if (Plugin.AvoidSteep.Value) foreach (var l in legs) FindSteep(l, hz, skip, r);
                 int legIndex = -1, hazard = -1;
                 Vector3 at = Vector3.zero, dir = Vector3.forward;
                 for (int i = 0; i < legs.Count && hazard < 0; i++)
@@ -140,6 +141,43 @@ namespace TrailLinesMod
             }
             r.Ms = sw.Elapsed.TotalMilliseconds;
             return r;
+        }
+
+        /// <summary>Walks a leg every metre on the real ground (Trails.Ground) and marks each stretch steeper than
+        /// SteepSlopeAngle, at least 2 m long, as a steep-slope hazard, unless a hazard already covers it. Stairs are
+        /// gentler than the default 45 degrees, so they stay usable.</summary>
+        static void FindSteep(List<Vector3> leg, HazardSet hz, HashSet<int> skip, Result r)
+        {
+            int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
+            float tan = Mathf.Tan(Plugin.SteepAngle.Value * Mathf.Deg2Rad);
+            var pts = new List<Vector3>();
+            for (int i = 1; i < leg.Count; i++)
+            {
+                Vector3 a = leg[i - 1], b = leg[i];
+                int n = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(a, b)));
+                for (int j = i == 1 ? 0 : 1; j <= n; j++) { Trails.Ground(Vector3.Lerp(a, b, (float)j / n), mask, out var g, out _); pts.Add(g); }
+            }
+            int start = -1;
+            for (int i = 1; i <= pts.Count; i++)
+            {
+                bool steep = false;
+                if (i < pts.Count)
+                {
+                    var d = pts[i] - pts[i - 1];
+                    float flat = new Vector2(d.x, d.z).magnitude;
+                    steep = flat > 0.05f && Mathf.Abs(d.y) / flat > tan;
+                }
+                if (steep && start < 0) start = i - 1;
+                if (!steep && start >= 0)
+                {
+                    int end = i - 1;
+                    Vector3 s0 = pts[start], s1 = pts[end];
+                    float len = new Vector2(s1.x - s0.x, s1.z - s0.z).magnitude;
+                    var mid = (s0 + s1) * 0.5f;
+                    if (len >= 2f && hz.HitAt(mid, skip) < 0) { hz.AddSteep(mid, len * 0.5f + 0.5f); r.SteepFound++; }
+                    start = -1;
+                }
+            }
         }
 
         internal static bool Snap(Vector3 p, float range, out Vector3 snapped)

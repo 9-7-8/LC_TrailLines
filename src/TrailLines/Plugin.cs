@@ -10,6 +10,9 @@ namespace TrailLinesMod
     /// entrance (green) and on from there to the ship (blue); outside from you to the ship. Lines to fire exits (red), to
     /// the door you came in or to every exit are settings, off by default. They stay a couple of seconds, then fade. Outdoor routes go around quicksand, deep water,
     /// death pits and mines. Everything is drawn on your own screen; everyone in the lobby needs the mod.</summary>
+    /// <summary>What a line is drawn with (0.4.0, her ask 2026-12-12: v shapes instead of dots, inside and outside separately).</summary>
+    public enum MarkerShape { Arrows, Dots }
+
     [BepInPlugin(Guid, Name, Version)]
     [BepInDependency("evaisa.lethallib")]
     [BepInDependency(Unlock.CrdGuid, BepInDependency.DependencyFlags.SoftDependency)]
@@ -21,11 +24,12 @@ namespace TrailLinesMod
         internal const string Description = "Scan to see glowing dotted lines on the ground showing the way back: inside to the main entrance (green), then to the ship (blue); outside straight to the ship. The ship's monitor shows the ways to the ship and the fire exits too. Routes avoid quicksand and water.";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, OnScan, OnMonitor, MonitorMainToShip, MonitorFireExits, MonitorFollowed, YouToMainInside, MainToShip, YouToShip, YouToMainOutside, ShipToFireExits,
-            YouToEnteredDoor, YouToEveryExit, AvoidQuicksand, AvoidWater, AvoidDeathPits, AvoidMines;
+            YouToEnteredDoor, YouToEveryExit, AvoidQuicksand, AvoidWater, AvoidDeathPits, AvoidMines, AvoidSteep;
         internal static ConfigEntry<string> MainColor, ShipColor, FireColor;
         internal static ConfigEntry<UnlockBy> UnlockedBy;
+        internal static ConfigEntry<MarkerShape> InsideMarkers, OutsideMarkers;
         internal static ConfigEntry<int> StorePrice;
-        internal static ConfigEntry<float> ShowSeconds, FadeSeconds, DotSize, DotSpacing, Glow, HazardMargin, MaxDetour;
+        internal static ConfigEntry<float> ShowSeconds, FadeSeconds, DotSize, ArrowSize, DotSpacing, Glow, HazardMargin, MaxDetour, SteepAngle;
 
         internal static bool On => Enabled == null || Enabled.Value;
 
@@ -78,6 +82,12 @@ namespace TrailLinesMod
                 "How long the fade-out takes, in seconds.", new AcceptableValueRange<float>(0.1f, 5f)));
             DotSize = Config.Bind("Look", "DotSize", 0.1f, new ConfigDescription(
                 "Size of each dot, in metres.", new AcceptableValueRange<float>(0.02f, 0.5f)));
+            InsideMarkers = Config.Bind("Look", "InsideMarkers", MarkerShape.Arrows,
+                "What the lines inside the facility are made of: Arrows (small v shapes lying on the floor, pointing towards the exit the line leads to) or Dots (the round dots of 0.3.1).");
+            OutsideMarkers = Config.Bind("Look", "OutsideMarkers", MarkerShape.Arrows,
+                "What the lines outside are made of: Arrows (small v shapes lying on the ground, pointing towards the facility's entrance: the main entrance or a fire exit; on a line to the ship that doesn't touch an entrance, towards the ship) or Dots.");
+            ArrowSize = Config.Bind("Look", "ArrowSize", 0.3f, new ConfigDescription(
+                "Width of each arrow, in metres.", new AcceptableValueRange<float>(0.1f, 1f)));
             DotSpacing = Config.Bind("Look", "DotSpacing", 0.9f, new ConfigDescription(
                 "Distance between dots, in metres. Very long lines space their dots out further so no line has more than 500.", new AcceptableValueRange<float>(0.2f, 5f)));
             Glow = Config.Bind("Look", "Glow", 1f, new ConfigDescription(
@@ -91,6 +101,10 @@ namespace TrailLinesMod
                 "Lines go around places that kill on touch (pits and drops the moon marks as deadly).");
             AvoidMines = Config.Bind("Safety", "AvoidMines", true,
                 "Lines go around landmines, outside and inside.");
+            AvoidSteep = Config.Bind("Safety", "AvoidSteepSlopes", true,
+                "Lines go around very steep slopes (steeper than SteepSlopeAngle for 2 m or more) instead of climbing them. Stairs are gentler and stay in.");
+            SteepAngle = Config.Bind("Safety", "SteepSlopeAngle", 45f, new ConfigDescription(
+                "How steep, in degrees, a slope must be for AvoidSteepSlopes to go around it.", new AcceptableValueRange<float>(30f, 70f)));
             HazardMargin = Config.Bind("Safety", "HazardMargin", 1.5f, new ConfigDescription(
                 "How far, in metres, a line keeps from the edge of a hazard.", new AcceptableValueRange<float>(0.5f, 5f)));
             MaxDetour = Config.Bind("Safety", "MaxDetour", 3f, new ConfigDescription(
@@ -101,8 +115,8 @@ namespace TrailLinesMod
                 "General/Enabled", "General/UnlockedBy", "General/StorePrice", "General/ShowWhenScanning", "General/ShowOnShipMonitor", "Monitor/MainEntranceToShip", "Monitor/ShipToFireExits",
                 "Monitor/FollowedToShip", "Lines/YouToMainEntranceInside", "Lines/MainEntranceToShip", "Lines/YouToShip", "Lines/YouToMainEntranceOutside",
                 "Lines/ShipToFireExits", "Lines/YouToEnteredDoor", "Lines/YouToEveryExit", "Look/MainEntranceLineColor", "Look/ShipLineColor",
-                "Look/FireExitLineColor", "Look/ShowSeconds", "Look/FadeSeconds", "Look/DotSize",
-                "Look/DotSpacing", "Look/Glow", "Safety/AvoidQuicksand", "Safety/AvoidWater", "Safety/AvoidDeathPits", "Safety/AvoidMines",
+                "Look/FireExitLineColor", "Look/ShowSeconds", "Look/FadeSeconds", "Look/InsideMarkers", "Look/OutsideMarkers", "Look/ArrowSize", "Look/DotSize",
+                "Look/DotSpacing", "Look/Glow", "Safety/AvoidQuicksand", "Safety/AvoidWater", "Safety/AvoidDeathPits", "Safety/AvoidMines", "Safety/AvoidSteepSlopes", "Safety/SteepSlopeAngle",
                 "Safety/HazardMargin", "Safety/MaxDetour");
             LobbyCompat.TryRegister(Logger);
 
