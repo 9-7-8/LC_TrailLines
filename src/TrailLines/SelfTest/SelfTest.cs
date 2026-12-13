@@ -39,10 +39,27 @@ namespace TrailLinesMod
             if (Enum.TryParse<LevelWeatherType>(w, out var weather)) { __instance.currentLevel.currentWeather = weather; Fact("weather_forced", weather); }
         }
 
-        static int facts, fails;
+        static int facts, fails, voids;
+        static bool deathSeen;
         static void Fact(string key, object value) { facts++; Plugin.Log.LogInfo($"TL FACT {key} = {value}"); }
+        /// <summary>0.4.6: a dead player gets no lines (Trails clears them and ignores scans), so a check made while dead says
+        /// nothing about Trail Lines: it is logged as VOID, not FAIL (the 0.4.5 run: a spark tower killed the player at the
+        /// outside spot and nine checks failed for that alone).</summary>
         static void Check(string key, bool ok, string detail)
         {
+            var p = GameNetworkManager.Instance?.localPlayerController;
+            if (p != null && p.isPlayerDead)
+            {
+                if (!deathSeen)
+                {
+                    deathSeen = true;
+                    var at = p.placeOfDeath;
+                    Fact("player_died", $"dead before {key} (cause {p.causeOfDeath}, at ({at.x:F0},{at.y:F0},{at.z:F0})); the checks from here on are void");
+                }
+                voids++;
+                Plugin.Log.LogInfo($"TL VOID {key}: the player is dead ({(ok ? "would pass" : "would fail")}: {detail})");
+                return;
+            }
             if (!ok) fails++;
             Plugin.Log.LogInfo($"TL {(ok ? "PASS" : "FAIL")} {key}: {detail}");
         }
@@ -61,6 +78,12 @@ namespace TrailLinesMod
                     yield return new WaitForSeconds(1f);
                 }
                 yield return new WaitForSeconds(5f);
+                // 0.4.6: nothing on the moon may kill the player while the test runs (StartOfRound.allowLocalPlayerDeath, the
+                // game's own switch, read by PlayerControllerB.AllowPlayerDeath for KillPlayer and DamagePlayer); put back after
+                var sorNow = StartOfRound.Instance;
+                bool allowDeath = sorNow.allowLocalPlayerDeath;
+                sorNow.allowLocalPlayerDeath = false;
+                Fact("player_kept_alive", $"for the test (deaths were {(allowDeath ? "on" : "off")} before)");
                 IEnumerator body = null;
                 try { body = Body(); }
                 catch (Exception e) { Check("setup", false, e.ToString()); }
@@ -73,7 +96,8 @@ namespace TrailLinesMod
                         if (!more) break;
                         yield return body.Current;
                     }
-                Plugin.Log.LogInfo($"TL RESULT {(fails == 0 ? "PASSED" : "FAILED")}: {fails} failed checks, {facts} facts");
+                if (StartOfRound.Instance != null) StartOfRound.Instance.allowLocalPlayerDeath = allowDeath;
+                Plugin.Log.LogInfo($"TL RESULT {(fails > 0 ? "FAILED" : voids > 0 ? "VOID" : "PASSED")}: {fails} failed checks, {voids} void (player dead), {facts} facts");
             }
 
             IEnumerator Body()

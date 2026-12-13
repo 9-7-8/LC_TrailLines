@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.6
+- No change in the game: the lines are drawn exactly as in 0.4.5. The game test keeps the player alive while it runs (a modded enemy killed the player in 0.4.5's test run, and a dead player gets no lines, so most checks failed), and marks checks made after a death as void. Test only.
+
 ## 0.4.5
 - Fixed: on Experimentation, markers where the lines cross the raised railway bridge were still inside its solid ends. They now go on top of the bridge, and a marker with no spot nearby outside solid matter is left out instead of hidden inside it.
 - Fixed: on steep slopes (the hillside next to Experimentation's ship) a few markers floated up to 1 m over the ground; they now sit on it.
