@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3
+- Fixed: where the game's walking map doesn't reach a door (Experimentation's main entrance in a large pack: it sits on a piece of the map of its own), the lines now get there. Before, the main entrance to the ship line was a 25 m stub at the door that never reached the ship, and lines to the main entrance stopped where the ground's walking map ended. Now a line that ends near the door is finished with a straight bit, and two pieces of the walking map are joined where they come nearest (up to 40 m apart), each piece still going around hazards. The bits off the walking map are drawn as small dots, twice as close, in the line's colour.
+- The game test's outside pictures are taken from a fixed spot above and behind the ship, looking at the main entrance, with a camera of its own (0.4.1's came out black in a full pack). Test only.
+
 ## 0.4.2
 - No change in the game: the markers are placed exactly as in 0.4.1. This version fixes the game test's ground check, which counted a marker lying on the ground under something (a catwalk, a pipe, stairs, the ship's hull) as floating by the height of whatever was over it. It now measures from the nearest floor in the column and still counts a marker inside a rock or a hill as off. The test's debug log lists the worst few markers (where, how far off, what they're over or under) so the next run shows what's left.
 

@@ -21,13 +21,29 @@ namespace TrailLinesMod
             public List<Vector3> Corners;
             public float Length, HazardMeters, DirectLength, DirectHazardMeters;
             public int Detours, Unavoidable, PathQueries, SteepFound;
+            /// <summary>The walking map doesn't join the two ends (NavMesh.CalculatePath gave PathPartial).</summary>
             public bool Partial;
+            /// <summary>0.4.3: how a partial route was finished: null when it wasn't partial; "next to the end", "next to the
+            /// start", "bridged" (a gap between two pieces of the walking map), or "short" (0.4.1's way: stops where the walking
+            /// map ends, with a straight bit only when that's within 15 m of the door).</summary>
+            public string Finish;
+            /// <summary>Segments not on the walking map, by the index of their end corner (corners[i-1] to corners[i]), and
+            /// their length. Drawn with a different look.</summary>
+            public readonly HashSet<int> Gaps = new HashSet<int>();
+            public float GapMeters;
+            /// <summary>The game's own paths over the same walked pieces (no detours), measured with the final hazards.</summary>
+            public float PlainLength, PlainHazardMeters;
+            /// <summary>For the log: where the ends snapped to and where the walking map ran out.</summary>
+            public string Why;
             public double Ms;
         }
 
         static readonly NavMeshPath scratch = new NavMeshPath();
         const float WaterAreaCost = 30f;
         const double TimeCapMs = 60.0;
+        /// <summary>A partial route that ends this near the door is finished with a straight bit; past this the two pieces of
+        /// the walking map are joined (MaxGap) or, past that, left as they are.</summary>
+        const float NearEnd = 8f, MaxGap = 40f;
 
         /// <summary>Some moons mark the NavMesh under water with the "Water" area (March: about a sixth of it). When
         /// AvoidWater is on, that area costs 30 times as much to cross, so Unity's own search goes around it.</summary>
@@ -43,27 +59,118 @@ namespace TrailLinesMod
             filter.SetAreaCost(water, Mathf.Max(WaterAreaCost, NavMesh.GetAreaCost(water)));
         }
 
+        /// <summary>A line from one spot to another. When the walking map doesn't join them (0.4.3; Experimentation's main
+        /// entrance in the full pack: all 22 routes to it partial, the main entrance to the ship 25 m long), the line is
+        /// finished: if the walking map gets within NearEnd of the far end, a straight bit to it; likewise at the start;
+        /// otherwise the two pieces of the walking map are joined where they come nearest (up to MaxGap apart), each piece
+        /// routed around hazards on its own. The straight bits are kept in Gaps.</summary>
         internal static Result Route(Vector3 from, Vector3 to, HazardSet hz, float maxDetour)
         {
             var sw = Stopwatch.StartNew();
             var r = new Result();
             SetupFilter();
             if (!Snap(from, 6f, out var s) || !Snap(to, 6f, out var t)) return null;
+            var probe = Leg(s, t, r, out bool partial);
+            if (probe == null) return null;
+            var parts = new List<(Vector3 a, Vector3 b, bool gap)>();
+            if (!partial) parts.Add((s, t, false));
+            else
+            {
+                r.Partial = true;
+                Vector3 a = probe[probe.Count - 1];   // the start's piece, nearest the end
+                r.Why = $"start {(s - from).magnitude:F1} m from the walking map, end {(t - to).magnitude:F1} m (height {t.y - to.y:+0.0;-0.0}); the start's piece gets within {(a - to).magnitude:F1} m of the end";
+                var back = Leg(t, s, r, out _);
+                Vector3 c = back != null ? back[back.Count - 1] : t;   // the end's piece, nearest the start
+                if ((a - to).magnitude <= NearEnd)
+                {
+                    r.Finish = "next to the end";
+                    parts.Add((s, a, false)); parts.Add((a, to, true));
+                }
+                else if (back != null && (c - from).magnitude <= NearEnd)
+                {
+                    r.Finish = "next to the start";
+                    r.Why += $"; the end's piece gets within {(c - from).magnitude:F1} m of the start";
+                    parts.Add((from, c, true)); parts.Add((c, t, false));
+                }
+                else
+                {
+                    // where the two pieces come nearest: the end's piece nearest a, then the start's piece nearest that
+                    var toB = Leg(t, a, r, out _);
+                    Vector3 b = toB != null ? toB[toB.Count - 1] : c;
+                    var toA = Leg(s, b, r, out _);
+                    Vector3 a2 = toA != null ? toA[toA.Count - 1] : a;
+                    float gap = (a2 - b).magnitude;
+                    r.Why += $"; the pieces come nearest at ({a2.x:F0},{a2.y:F0},{a2.z:F0}) and ({b.x:F0},{b.y:F0},{b.z:F0}), {gap:F1} m apart (height {b.y - a2.y:+0.0;-0.0})";
+                    if (gap <= MaxGap)
+                    {
+                        r.Finish = "bridged";
+                        parts.Add((s, a2, false)); parts.Add((a2, b, true)); parts.Add((b, t, false));
+                    }
+                    else
+                    {
+                        r.Finish = "short";
+                        parts.Add((s, a, false));
+                        if ((a - t).magnitude < 15f) parts.Add((a, t, true));
+                    }
+                }
+            }
+
+            int walks = 0;
+            foreach (var p in parts) if (!p.gap) walks++;
+            var corners = new List<Vector3>();
+            foreach (var (pa, pb, gap) in parts)
+            {
+                List<Vector3> piece;
+                if (gap) piece = new List<Vector3> { pa, pb };
+                else
+                {
+                    double deadline = sw.Elapsed.TotalMilliseconds + Mathf.Max(20f, (float)(TimeCapMs / walks));
+                    piece = Walk(pa, pb, hz, maxDetour, r, sw, deadline, partial && parts.Count == 1);
+                    if (piece == null) piece = new List<Vector3> { pa, pb };
+                }
+                foreach (var p in piece)
+                    if (corners.Count == 0 || (corners[corners.Count - 1] - p).sqrMagnitude > 0.0025f)
+                    {
+                        corners.Add(p);
+                        if (gap && corners.Count > 1) r.Gaps.Add(corners.Count - 1);
+                    }
+            }
+            if (corners.Count < 2) return null;
+            r.Corners = corners;
+            r.Length = 0f; r.HazardMeters = 0f; r.GapMeters = 0f;
+            for (int i = 1; i < corners.Count; i++)
+            {
+                float len = Vector3.Distance(corners[i - 1], corners[i]);
+                r.Length += len;
+                if (r.Gaps.Contains(i)) { r.GapMeters += len; continue; }   // not walked on the map: not counted as near hazards
+                Measure(new List<Vector3> { corners[i - 1], corners[i] }, hz, null, out _, out float h);
+                r.HazardMeters += h;
+            }
+            r.Ms = sw.Elapsed.TotalMilliseconds;
+            return r;
+        }
+
+        /// <summary>One piece on the walking map, around hazards: take the direct path; at the first hazard it crosses, try
+        /// waypoints in two rings around it and keep the one whose two legs cost least; repeat. Never worse than the game's own
+        /// path. allowPartial: the piece itself doesn't reach its end (0.4.1's behaviour, kept for a gap too wide to join).</summary>
+        static List<Vector3> Walk(Vector3 s, Vector3 t, HazardSet hz, float maxDetour, Result r, Stopwatch sw, double deadline, bool allowPartial)
+        {
             var direct = Leg(s, t, r, out bool partial);
             if (direct == null) return null;
-            r.Partial = partial;
+            if (partial && !allowPartial) { t = direct[direct.Count - 1]; }
             var skip = new HashSet<int>();
             // a hazard at the start or the door can't be avoided
-            int a = hz.HitAt(s), b = hz.HitAt(t);
-            if (a >= 0) skip.Add(a);
-            if (b >= 0) skip.Add(b);
-            Measure(direct, hz, null, out r.DirectLength, out r.DirectHazardMeters);
+            int ha = hz.HitAt(s), hb = hz.HitAt(t);
+            if (ha >= 0) skip.Add(ha);
+            if (hb >= 0) skip.Add(hb);
+            Measure(direct, hz, null, out float dl, out float dh);
+            r.DirectLength += dl; r.DirectHazardMeters += dh;
             var legs = new List<List<Vector3>> { direct };
-            float budget = r.DirectLength * maxDetour + 10f;
+            float budget = dl * maxDetour + 10f;
 
             for (int round = 0; round < MaxRounds; round++)
             {
-                if (sw.Elapsed.TotalMilliseconds > TimeCapMs) break;   // never stall the game for one line
+                if (sw.Elapsed.TotalMilliseconds > deadline) break;   // never stall the game for one line
                 if (Plugin.AvoidSteep.Value) foreach (var l in legs) FindSteep(l, hz, skip, r);
                 int legIndex = -1, hazard = -1;
                 Vector3 at = Vector3.zero, dir = Vector3.forward;
@@ -127,20 +234,13 @@ namespace TrailLinesMod
             foreach (var leg in legs)
                 foreach (var p in leg)
                     if (corners.Count == 0 || (corners[corners.Count - 1] - p).sqrMagnitude > 0.0025f) corners.Add(p);
-            // can't reach the door (a gap in the moon's NavMesh): finish with a straight bit if it's short
-            if (partial && (corners[corners.Count - 1] - t).magnitude < 15f) corners.Add(t);
-            r.Corners = corners;
-            Measure(corners, hz, null, out r.Length, out r.HazardMeters);
+            Measure(corners, hz, null, out _, out float hm);
+            // the game's own path, with the hazards as they are now (steep stretches are found along the way)
+            Measure(direct, hz, null, out float pl, out float ph);
+            r.PlainLength += pl; r.PlainHazardMeters += ph;
             // never worse than the game's own path: when detours ran out of time or room, the plain path can touch less hazard
-            if (r.HazardMeters > 0.5f && NavMesh.CalculatePath(s, t, NavMesh.AllAreas, scratch) && scratch.status == NavMeshPathStatus.PathComplete)
-            {
-                var plain = new List<Vector3>(scratch.corners);
-                r.PathQueries++;
-                Measure(plain, hz, null, out float pl, out float ph);
-                if (ph < r.HazardMeters - 0.5f) { r.Corners = plain; r.Length = pl; r.HazardMeters = ph; r.Partial = false; }
-            }
-            r.Ms = sw.Elapsed.TotalMilliseconds;
-            return r;
+            if (ph < hm - 0.5f) return direct;
+            return corners;
         }
 
         /// <summary>Walks a leg every metre on the real ground (Trails.Ground) and marks each stretch steeper than

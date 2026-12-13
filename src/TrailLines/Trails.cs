@@ -22,7 +22,7 @@ namespace TrailLinesMod
         /// the ship), so its arrows point back along it, towards the entrance. Ship: +1 when the line ends at the ship, -1 when
         /// it starts there, 0 otherwise; Door: the facility door at its other end, if any (0.4.1's two arrow looks).</summary>
         sealed class Job { public Vector3 From, To; public DoorKind Kind; public string Key; public string Name; public bool Inside, Back; public int Ship; public DoorKind? Door; }
-        sealed class Line { public GameObject Root; public readonly List<Transform> Dots = new List<Transform>(); public DoorKind Kind; public bool Arrows; }
+        sealed class Line { public GameObject Root; public readonly List<Transform> Dots = new List<Transform>(); public readonly List<bool> Gap = new List<bool>(); public DoorKind Kind; public bool Arrows; }
 
         internal static Trails Instance;
         readonly List<Job> jobs = new List<Job>();
@@ -80,7 +80,8 @@ namespace TrailLinesMod
                     r = Router.Route(j.From, j.To, hazards, Plugin.MaxDetour.Value);
                     if (j.Key != null && r != null) shipRoutes[j.Key] = r;
                     if (r != null) Plugin.Log.LogDebug($"{j.Name}: {r.Length:F0} m, {r.Detours} detours, {r.HazardMeters:F1} m near hazards " +
-                        $"(direct {r.DirectLength:F0} m, {r.DirectHazardMeters:F1} m), {r.PathQueries} path queries, {r.Ms:F1} ms");
+                        $"(direct {r.DirectLength:F0} m, {r.DirectHazardMeters:F1} m), {r.PathQueries} path queries, {r.Ms:F1} ms" +
+                        (r.Partial ? $"; the walking map doesn't reach: finished {r.Finish}, {r.GapMeters:F1} m straight ({r.Why})" : ""));
                 }
                 if (r != null && r.Corners.Count > 1) done.Add((j, r));
                 if (jobs.Count == 0) Show();
@@ -159,7 +160,7 @@ namespace TrailLinesMod
                 LastRoutes.Add((job.Name, route));
                 var shape = job.Inside ? Plugin.InsideMarkers.Value : Plugin.OutsideMarkers.Value;
                 bool twoWay = shape == MarkerShape.Arrows && !job.Inside && job.Ship != 0 && Plugin.TwoWayArrows.Value;
-                lines.Add(Build(route.Corners, job.Kind, shape == MarkerShape.Arrows, job.Back, twoWay ? job.Ship : 0, job.Door));
+                lines.Add(Build(route.Corners, route.Gaps, job.Kind, shape == MarkerShape.Arrows, job.Back, twoWay ? job.Ship : 0, job.Door));
             }
             done.Clear();
             shownAt = Time.time;
@@ -168,7 +169,9 @@ namespace TrailLinesMod
         /// <param name="ship">0.4.1's two looks, when not 0: arrows towards the ship (+1: it's at the line's end, -1: at its start)
         /// are double v's in the ship's colour; on a line that joins the ship and a door, every other arrow is a single v
         /// pointing to that door, in the door's colour.</param>
-        Line Build(List<Vector3> corners, DoorKind kind, bool arrows, bool back, int ship = 0, DoorKind? door = null)
+        /// <param name="gaps">0.4.3: segments off the walking map (a partial route's straight finish or bridge): small dots, twice
+        /// as close, in the line's colour, left where they are unless a floor is right under them (stairs).</param>
+        Line Build(List<Vector3> corners, HashSet<int> gaps, DoorKind kind, bool arrows, bool back, int ship = 0, DoorKind? door = null)
         {
             var line = new Line { Kind = kind, Arrows = arrows, Root = new GameObject("TrailLine") { layer = layer } };
             line.Root.transform.SetParent(transform, false);
@@ -183,9 +186,24 @@ namespace TrailLinesMod
             {
                 Vector3 a = corners[i - 1], b = corners[i];
                 float len = Vector3.Distance(a, b);
+                bool gap = gaps != null && gaps.Contains(i);
                 while (next <= walked + len && line.Dots.Count < MaxDots)
                 {
                     var pos = Vector3.Lerp(a, b, len > 0f ? (next - walked) / len : 0f);
+                    if (gap)
+                    {
+                        if (Physics.Raycast(pos + Vector3.up * 0.4f, Vector3.down, out var gh, 0.8f, mask, QueryTriggerInteraction.Ignore)) pos = gh.point;
+                        var g = new GameObject("Gap dot") { layer = layer };
+                        g.transform.SetParent(line.Root.transform, false);
+                        g.transform.position = pos + Vector3.up * (Plugin.DotSize.Value * 0.3f + 0.04f);
+                        g.AddComponent<MeshFilter>().sharedMesh = quad;
+                        var gr = g.AddComponent<MeshRenderer>();
+                        gr.sharedMaterial = mat; gr.shadowCastingMode = ShadowCastingMode.Off; gr.receiveShadows = false;
+                        g.SetActive(false);
+                        line.Dots.Add(g.transform); line.Gap.Add(true);
+                        next += spacing * 0.5f;
+                        continue;
+                    }
                     // sit on the ground: the walking map's straight segments cut through bumps, dips and steep slopes
                     Ground(pos, mask, out pos, out var normal);
                     var dot = new GameObject(arrows ? "Arrow" : "Dot") { layer = layer };
@@ -214,7 +232,7 @@ namespace TrailLinesMod
                     mr.shadowCastingMode = ShadowCastingMode.Off;
                     mr.receiveShadows = false;
                     dot.SetActive(false);
-                    line.Dots.Add(dot.transform);
+                    line.Dots.Add(dot.transform); line.Gap.Add(false);
                     next += spacing;
                 }
                 walked += len;
@@ -261,6 +279,9 @@ namespace TrailLinesMod
             var size = Vector3.one * (Plugin.DotSize.Value * shrink);
             var arrowSize = Vector3.one * (Plugin.ArrowSize.Value * shrink);
             var face = p.gameplayCamera != null ? p.gameplayCamera.transform.rotation : Quaternion.identity;
+#if DEBUG
+            if (TestEye != null) face = TestEye.rotation;   // the game test's own camera (Debug builds only)
+#endif
             float reveal = Mathf.Clamp01(age / Reveal);
             foreach (var l in lines)
             {
@@ -271,12 +292,17 @@ namespace TrailLinesMod
                     bool on = i < visible;
                     if (d.gameObject.activeSelf != on) d.gameObject.SetActive(on);
                     if (!on) continue;
-                    if (l.Arrows) d.localScale = arrowSize;   // arrows keep lying on the ground, pointing their way
+                    if (l.Gap[i]) { d.rotation = face; d.localScale = size * 0.6f; }   // off the walking map: small dots
+                    else if (l.Arrows) d.localScale = arrowSize;   // arrows keep lying on the ground, pointing their way
                     else { d.rotation = face; d.localScale = size; }   // a flat square always facing you
                 }
             }
         }
 
+#if DEBUG
+        /// <summary>The game test's fixed camera: dots face it while it takes a picture.</summary>
+        internal static Transform TestEye;
+#endif
         static float fadeAlpha = 1f;
         static void SetColour(Material m, Color c, float glow)
         {
