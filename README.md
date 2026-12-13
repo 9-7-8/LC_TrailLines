@@ -10,7 +10,7 @@ A Lethal Company (v81) BepInEx mod: press scan and glowing dotted lines on the g
 - **Arrows on the monitor** (0.4.1): along each monitor line, a single v in the door's colour points to the facility (main entrance green, fire exit red), a double v in the ship's blue points to the ship; lines between the ship and a door alternate the two. The scan lines outside use the same two looks. `ShipAndFacilityArrows` (on).
 - Scan lines and monitor lines each have their own switch (`ShowWhenScanning`, `ShowOnShipMonitor`).
 
-GUID `nine78.traillines`, Thunderstore name `Trail_Lines`, version 0.4.1 (GitHub pre-release; not on Thunderstore). Depends on LethalLib (since 0.3.0, for the optional store unlock). Soft: LethalConfig (every setting), LobbyCompatibility (registered as Everyone / Minor), Company R&D (the optional research unlock). Licence GPL-3.0. Player-facing page: [`release/README.md`](release/README.md).
+GUID `nine78.traillines`, Thunderstore name `Trail_Lines`, version 0.4.2 (GitHub pre-release; not on Thunderstore). Depends on LethalLib (since 0.3.0, for the optional store unlock). Soft: LethalConfig (every setting), LobbyCompatibility (registered as Everyone / Minor), Company R&D (the optional research unlock). Licence GPL-3.0. Player-facing page: [`release/README.md`](release/README.md).
 
 It is meant to replace indoor exit-line mods (for example ExitLineFromEnteredDoor) as well as add the outdoor lines; it is our own code and art, nothing is taken from another mod. Running both at once works but shows two lines indoors.
 
@@ -105,6 +105,8 @@ All in `nine78.traillines.cfg` and in LethalConfig; all apply at once. 0.1.1 ren
 `python -I tools/package_release.py`: Release build against the game's `Managed` folder and a profile with BepInEx, LethalConfig and LobbyCompatibility (paths in the csproj), the test-code check, and the Thunderstore-format zip. `tools/make_icon.py` draws the icon.
 
 ## Testing
+
+**0.4.2** (2026-12-12): built and checked in code; not run in the game yet. Game test only (the release DLL places markers as 0.4.1 did). The laptop's full-pack run of 0.4.1 on Experimentation passed 24 of 25: `on_the_ground` failed with 216 of 6,567 markers more than 0.4 m off (0.3.1's ray 494; worst 2.8 m; every main-entrance route was a partial NavMesh path). `Off()` took the first floor from 3 m above, so a marker on the ground under a catwalk, pipe, stairs or the ship's hull read as floating by the height of what was over it. That is the likely cause (none of the 216 was over a 3 m drop, which reads 3.0); the next run's Debug lines will confirm it. It now takes the nearest floor in the column (`Physics.RaycastAll`, 3 m up to 3 m down) and counts a floor above the marker against it when a ray up from the marker hits no underside (inside a rock or hill). It is never higher than the old measure for the same marker, so Titan stays at 6 or fewer. The `ground` fact splits the off markers into floating, buried and no floor, and counts those the old check flagged under cover; a Debug line `TL ground worst:` lists the worst 8 (position, metres off, the line, sideways move from the line, whether on a partial route's straight end, the colliders over and under it).
 
 **0.4.1** (2026-12-12): built and checked in code; not run in the game yet. The game test adds `monitor_arrows` (both looks on the monitor: at least one arrow towards a door and one towards the ship) and its radar pictures (`<moon>-0-monitor.png`) show them.
 

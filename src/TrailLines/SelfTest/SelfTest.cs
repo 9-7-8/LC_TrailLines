@@ -106,7 +106,7 @@ namespace TrailLinesMod
                 if (ship != null) starts.Add(ship.Value);
                 int step = Math.Max(1, nodes.Count / 14);
                 for (int i = 0; i < nodes.Count && starts.Count < 15; i += step) starts.Add(nodes[i]);
-                int gSamples = 0, gOldOff = 0, gNewOff = 0; float gOldMax = 0f, gNewMax = 0f;
+                var gt = new GroundTally();
                 float plainHaz = 0, routeHaz = 0, plainLen = 0, routeLen = 0; double maxMs = 0, sumMs = 0; int routes = 0, noRoute = 0, worse = 0;
                 var perKind = new Dictionary<HazardKind, float>();
                 var raw = new NavMeshPath();
@@ -130,7 +130,7 @@ namespace TrailLinesMod
                             }
                         }
                         routes++;
-                        GroundCount(r.Corners, ref gSamples, ref gOldOff, ref gNewOff, ref gOldMax, ref gNewMax);
+                        GroundCount(r.Corners, r.Partial, $"{name} from ({s.x:F0},{s.z:F0})", gt);
                         plainHaz += ph; routeHaz += r.HazardMeters; plainLen += pl; routeLen += r.Length;
                         maxMs = Math.Max(maxMs, r.Ms); sumMs += r.Ms;
                         if (r.HazardMeters > ph + 0.5f) worse++;
@@ -144,8 +144,11 @@ namespace TrailLinesMod
                 Fact("in_hazard_m", $"plain {plainHaz:F1} -> lines {routeHaz:F1}");
                 Fact("length_m", $"plain {plainLen:F0} -> lines {routeLen:F0} (+{(plainLen > 0 ? (routeLen / plainLen - 1) * 100 : 0):F0}%)");
                 Fact("ms", $"avg {(routes > 0 ? sumMs / routes : 0):F1}, max {maxMs:F1}");
-                Fact("ground", $"{gSamples} marker spots on the swept lines; more than 0.4 m off the ground: 0.3.1's ray {gOldOff} (worst {gOldMax:F1} m), now {gNewOff} (worst {gNewMax:F1} m)");
-                Check("on_the_ground", gNewOff <= gOldOff && gNewOff <= Math.Max(2, gSamples / 100), $"{gNewOff} of {gSamples} markers off the ground (0.3.1: {gOldOff})");
+                Fact("ground", $"{gt.N} marker spots on the swept lines; more than 0.4 m off the ground: 0.3.1's ray {gt.OldOff} (worst {gt.OldMax:F1} m), now {gt.NewOff} (worst {gt.NewMax:F1} m): " +
+                    $"{gt.Floating} floating, {gt.Buried} buried, {gt.Nothing} with no floor within 3 m; {gt.Covered} on a floor under something (0.4.1's check counted those as off)");
+                foreach (var w in gt.Worst.OrderByDescending(x => x.off))
+                    Plugin.Log.LogDebug($"TL ground worst: {w.off:F2} m off at ({w.at.x:F1},{w.at.y:F1},{w.at.z:F1}) on {w.line}, moved {w.shift:F1} m sideways from the line{(w.tail ? ", on a partial route's straight end" : "")}: {w.what}");
+                Check("on_the_ground", gt.NewOff <= gt.OldOff && gt.NewOff <= Math.Max(2, gt.N / 100), $"{gt.NewOff} of {gt.N} markers off the ground (0.3.1: {gt.OldOff})");
                 Check("routes_found", routes > 0, $"{routes} routes");
                 Check("never_worse", worse == 0, $"{worse} lines nearer hazards than the plain path");
                 Check("fast_enough", maxMs < 120, $"slowest line {maxMs:F0} ms (one line per frame)");
@@ -299,8 +302,15 @@ namespace TrailLinesMod
             }
 
             /// <summary>Steep moons (her report 2026-12-12): every DotSpacing metres along a line, where 0.3.1's short ray and
-            /// the new walking-map snap put a marker, against the real ground there (a ray from 3 m above to 3 m below).</summary>
-            static void GroundCount(List<Vector3> corners, ref int n, ref int oldOff, ref int newOff, ref float oldMax, ref float newMax)
+            /// the new walking-map snap put a marker, against the real ground there.</summary>
+            sealed class GroundTally
+            {
+                public int N, OldOff, NewOff, Covered, Floating, Buried, Nothing;
+                public float OldMax, NewMax;
+                public readonly List<(float off, string line, Vector3 at, float shift, bool tail, string what)> Worst = new List<(float, string, Vector3, float, bool, string)>();
+            }
+
+            static void GroundCount(List<Vector3> corners, bool partial, string line, GroundTally t)
             {
                 int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
                 float step = Plugin.DotSpacing.Value, walked = 0f, next = step * 0.5f;
@@ -313,20 +323,59 @@ namespace TrailLinesMod
                         var pos = Vector3.Lerp(a, b, len > 0f ? (next - walked) / len : 0f);
                         var o = Trails.OldGround(pos, mask);
                         Trails.Ground(pos, mask, out var g, out _);
-                        float eo = Off(o, mask), en = Off(g, mask);
+                        float eo = Off(o, mask, out _, out _), en = Off(g, mask, out var kind, out var what);
                         if (float.IsNaN(eo) || float.IsNaN(en)) continue;
-                        n++;
-                        if (eo > 0.4f) oldOff++;
-                        if (en > 0.4f) newOff++;
-                        oldMax = Mathf.Max(oldMax, eo); newMax = Mathf.Max(newMax, en);
+                        t.N++;
+                        if (eo > 0.4f) t.OldOff++;
+                        if (TopDown(g, mask) > 0.4f && en <= 0.4f) t.Covered++;
+                        if (en > 0.4f)
+                        {
+                            t.NewOff++;
+                            if (kind == 1) t.Floating++; else if (kind == 2) t.Buried++; else t.Nothing++;
+                            var shift = new Vector2(g.x - pos.x, g.z - pos.z).magnitude;
+                            // the straight bit a partial route ends with (Router: up to 15 m to the door, off the walking map)
+                            t.Worst.Add((en, line, g, shift, partial && i == corners.Count - 1, what));
+                            if (t.Worst.Count > 8) { t.Worst.Sort((x, y) => y.off.CompareTo(x.off)); t.Worst.RemoveAt(8); }
+                        }
+                        t.OldMax = Mathf.Max(t.OldMax, eo); t.NewMax = Mathf.Max(t.NewMax, en);
                     }
                     walked += len;
                 }
             }
 
-            static float Off(Vector3 v, int mask) =>
-                // the first floor from 3 m above down to 3 m below (higher up are Titan's catwalks and overhangs); none = floating
+            /// <summary>How far a marker is from the floor it lies on, in the column 3 m above to 3 m below it. 0.4.2: the
+            /// nearest floor in that column, not the first one from the top: a marker on the ground under a catwalk, a pipe, the
+            /// facility's stairs or the ship's hull was counted as floating by the height of whatever was over it. A floor above
+            /// the marker still counts against it when nothing is open between them (the marker is inside a rock or a hill:
+            /// a ray up from it hits no underside). kind: 0 on a floor, 1 floating over the nearest floor, 2 buried, 3 nothing.</summary>
+            static float Off(Vector3 v, int mask, out int kind, out string what)
+            {
+                kind = 3; what = "nothing within 3 m";
+                var hits = Physics.RaycastAll(new Vector3(v.x, v.y + 3f, v.z), Vector3.down, 6f, mask, QueryTriggerInteraction.Ignore);
+                if (hits.Length == 0) return 3f;
+                RaycastHit? near = null, above = null;
+                foreach (var h in hits)
+                {
+                    if (near == null || Mathf.Abs(h.point.y - v.y) < Mathf.Abs(near.Value.point.y - v.y)) near = h;
+                    if (h.point.y > v.y + 0.4f && (above == null || h.point.y < above.Value.point.y)) above = h;
+                }
+                if (above != null)
+                {
+                    float up = above.Value.point.y - v.y;
+                    if (!Physics.Raycast(v + Vector3.up * 0.02f, Vector3.up, up + 0.05f, mask, QueryTriggerInteraction.Ignore))
+                    { kind = 2; what = "buried under " + Name(above.Value.collider); return up; }
+                }
+                float d = Mathf.Abs(near.Value.point.y - v.y);
+                kind = d > 0.4f ? 1 : 0;
+                what = (d > 0.4f ? "over " : "on ") + Name(near.Value.collider) + (above != null ? ", under " + Name(above.Value.collider) : "");
+                return d;
+            }
+
+            /// <summary>0.4.1's measure: the first floor from 3 m above (kept to count the markers it called floating that lie on a floor under cover).</summary>
+            static float TopDown(Vector3 v, int mask) =>
                 Physics.Raycast(new Vector3(v.x, v.y + 3f, v.z), Vector3.down, out var hit, 6f, mask, QueryTriggerInteraction.Ignore) ? Mathf.Abs(v.y - hit.point.y) : 3f;
+
+            static string Name(Collider c) => c == null ? "?" : $"{c.name} ({LayerMask.LayerToName(c.gameObject.layer)}{(c.transform.parent != null ? ", in " + c.transform.parent.name : "")})";
 
             static IEnumerator Scan()
             {

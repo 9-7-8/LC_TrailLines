@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.2
+- No change in the game: the markers are placed exactly as in 0.4.1. This version fixes the game test's ground check, which counted a marker lying on the ground under something (a catwalk, a pipe, stairs, the ship's hull) as floating by the height of whatever was over it. It now measures from the nearest floor in the column and still counts a marker inside a rock or a hill as off. The test's debug log lists the worst few markers (where, how far off, what they're over or under) so the next run shows what's left.
+
 ## 0.4.1
 - New: arrows on the ship's monitor. Along every line on the radar, every few metres and sized for the radar's zoom, arrows show which way is which: **towards the facility** (the main entrance or a fire exit), a single v in that door's colour (green or red); **towards the ship**, a double v in the ship's blue. A line between the ship and a door alternates the two; the followed player's line to the ship has only ship arrows.
 - The scan lines outside use the same two looks: on the lines that touch the ship, arrows towards the ship are double blue v's, and the main entrance to ship and ship to fire exit lines alternate them with single v's towards the door. Inside the facility nothing changes.
