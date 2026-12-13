@@ -190,6 +190,9 @@ namespace TrailLinesMod
                 bool farFromShip = ship != null && (ship.Value - p.transform.position).magnitude > 12f;
                 int wantMon = 1 + fires + (farFromShip ? 1 : 0);
                 Check("monitor_lines", mon.LineCount == wantMon, $"{mon.LineCount} lines on the monitor (expected {wantMon}: main to ship, {fires} fire exits{(farFromShip ? ", us to the ship" : "")}): {string.Join(", ", mon.Lines.Where(x => x.Value != null && x.Value.enabled).Select(x => $"{x.Key} {x.Value.positionCount} points"))}");
+                // 0.4.1: arrows along the monitor lines, both looks (single v to a door, double v to the ship)
+                var (arrowsToDoor, arrowsToShip) = mon.ArrowCounts;
+                Check("monitor_arrows", arrowsToDoor > 0 && arrowsToShip > 0, $"{arrowsToDoor} arrows towards a door, {arrowsToShip} towards the ship, at radar size {screen.mapCamera.orthographicSize:F1}");
                 var eyes = p.gameplayCamera;
                 Check("monitor_only", mon.Layer >= 0 && (eyes.cullingMask & (1 << mon.Layer)) == 0 && (screen.mapCamera.cullingMask & (1 << mon.Layer)) != 0,
                     $"layer {mon.Layer} ({LayerMask.LayerToName(mon.Layer)}): radar camera draws it, your own camera doesn't");

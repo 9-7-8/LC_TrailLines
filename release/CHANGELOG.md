@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+- New: arrows on the ship's monitor. Along every line on the radar, every few metres and sized for the radar's zoom, arrows show which way is which: **towards the facility** (the main entrance or a fire exit), a single v in that door's colour (green or red); **towards the ship**, a double v in the ship's blue. A line between the ship and a door alternates the two; the followed player's line to the ship has only ship arrows.
+- The scan lines outside use the same two looks: on the lines that touch the ship, arrows towards the ship are double blue v's, and the main entrance to ship and ship to fire exit lines alternate them with single v's towards the door. Inside the facility nothing changes.
+- New setting `Look/ShipAndFacilityArrows` (on). Off: plain lines on the monitor and 0.4.0's scan arrows.
+
 ## 0.4.0
 - New: the lines are small v-shaped arrows lying on the ground, pointing towards the facility's entrance (the main entrance or a fire exit; on a line to the ship that doesn't touch an entrance, towards the ship). `InsideMarkers` and `OutsideMarkers` choose Arrows or Dots separately; `ArrowSize` sets their width.
 - Steep moons: markers are put on the ground through the walking map first, so they no longer sink into slopes or float over dips where the old short ray missed.

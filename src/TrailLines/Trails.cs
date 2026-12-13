@@ -19,8 +19,9 @@ namespace TrailLinesMod
         const float Reveal = 0.5f;
 
         /// <summary>Inside: drawn inside the facility (InsideMarkers). Back: the line starts at the entrance (main entrance to
-        /// the ship), so its arrows point back along it, towards the entrance.</summary>
-        sealed class Job { public Vector3 From, To; public DoorKind Kind; public string Key; public string Name; public bool Inside, Back; }
+        /// the ship), so its arrows point back along it, towards the entrance. Ship: +1 when the line ends at the ship, -1 when
+        /// it starts there, 0 otherwise; Door: the facility door at its other end, if any (0.4.1's two arrow looks).</summary>
+        sealed class Job { public Vector3 From, To; public DoorKind Kind; public string Key; public string Name; public bool Inside, Back; public int Ship; public DoorKind? Door; }
         sealed class Line { public GameObject Root; public readonly List<Transform> Dots = new List<Transform>(); public DoorKind Kind; public bool Arrows; }
 
         internal static Trails Instance;
@@ -31,7 +32,7 @@ namespace TrailLinesMod
         HazardSet hazards;
         float lastPing, shownAt = -999f, errorAt = -999f;
         int shipRoutesFor = int.MinValue;
-        static Mesh quad, arrow;
+        static Mesh quad, arrow, twinArrow;
         static Material mainMat, fireMat, shipMat;
         int layer = -1;
 
@@ -121,28 +122,30 @@ namespace TrailLinesMod
                     foreach (var d in doors) if (added.Add(d.Id)) Add(you, d, null, $"you to exit {d.Id}", inside: true);
                 // the rest of the way: it waits outside the main door for when you come out
                 if (Plugin.MainToShip.Value && mainOut != null && ship != null)
-                    AddTo(mainOut.Value.Position, ship.Value, DoorKind.Ship, "main-ship", "main entrance to the ship", back: true);
+                    AddTo(mainOut.Value.Position, ship.Value, DoorKind.Ship, "main-ship", "main entrance to the ship", back: true, door: DoorKind.Main);
             }
             else
             {
                 bool atShip = ship != null && (p.isInHangarShipRoom || (ship.Value - you).magnitude < 20f);
                 bool atMain = mainOut != null && (mainOut.Value.Position - you).magnitude < 20f;
                 if (Plugin.MainToShip.Value && mainOut != null && ship != null)
-                    AddTo(mainOut.Value.Position, ship.Value, DoorKind.Ship, "main-ship", "main entrance to the ship", back: true);
+                    AddTo(mainOut.Value.Position, ship.Value, DoorKind.Ship, "main-ship", "main entrance to the ship", back: true, door: DoorKind.Main);
                 if (Plugin.YouToShip.Value && ship != null && !atShip && !(atMain && Plugin.MainToShip.Value))
                     AddTo(you, ship.Value, DoorKind.Ship, null, "you to the ship");
                 if (Plugin.YouToMainOutside.Value && mainOut != null && !atMain && !(atShip && Plugin.MainToShip.Value))
                     Add(you, mainOut.Value, null, "you to the main entrance");
                 if (Plugin.ShipToFireExits.Value && ship != null)
-                    foreach (var d in outsideDoors) if (d.Kind == DoorKind.Fire) Add(ship.Value, d, "ship-" + d.Id, $"ship to fire exit {d.Id}");
+                    foreach (var d in outsideDoors) if (d.Kind == DoorKind.Fire) Add(ship.Value, d, "ship-" + d.Id, $"ship to fire exit {d.Id}", fromShip: true);
             }
         }
 
-        void Add(Vector3 from, Spot to, string key, string name, bool inside = false) =>
-            jobs.Add(new Job { From = from, To = Doors.ThroughElevator(from, to.Position), Kind = to.Kind, Key = key, Name = name, Inside = inside });
+        void Add(Vector3 from, Spot to, string key, string name, bool inside = false, bool fromShip = false) =>
+            jobs.Add(new Job { From = from, To = Doors.ThroughElevator(from, to.Position), Kind = to.Kind, Key = key, Name = name, Inside = inside,
+                Ship = fromShip ? -1 : 0, Door = fromShip ? to.Kind : (DoorKind?)null });
 
-        void AddTo(Vector3 from, Vector3 to, DoorKind kind, string key, string name, bool back = false) =>
-            jobs.Add(new Job { From = from, To = to, Kind = kind, Key = key, Name = name, Back = back });
+        /// <summary>A line to the ship (kind Ship): from a door (door) or from you.</summary>
+        void AddTo(Vector3 from, Vector3 to, DoorKind kind, string key, string name, bool back = false, DoorKind? door = null) =>
+            jobs.Add(new Job { From = from, To = to, Kind = kind, Key = key, Name = name, Back = back, Ship = kind == DoorKind.Ship ? 1 : 0, Door = door });
 
         void Show()
         {
@@ -155,13 +158,17 @@ namespace TrailLinesMod
             {
                 LastRoutes.Add((job.Name, route));
                 var shape = job.Inside ? Plugin.InsideMarkers.Value : Plugin.OutsideMarkers.Value;
-                lines.Add(Build(route.Corners, job.Kind, shape == MarkerShape.Arrows, job.Back));
+                bool twoWay = shape == MarkerShape.Arrows && !job.Inside && job.Ship != 0 && Plugin.TwoWayArrows.Value;
+                lines.Add(Build(route.Corners, job.Kind, shape == MarkerShape.Arrows, job.Back, twoWay ? job.Ship : 0, job.Door));
             }
             done.Clear();
             shownAt = Time.time;
         }
 
-        Line Build(List<Vector3> corners, DoorKind kind, bool arrows, bool back)
+        /// <param name="ship">0.4.1's two looks, when not 0: arrows towards the ship (+1: it's at the line's end, -1: at its start)
+        /// are double v's in the ship's colour; on a line that joins the ship and a door, every other arrow is a single v
+        /// pointing to that door, in the door's colour.</param>
+        Line Build(List<Vector3> corners, DoorKind kind, bool arrows, bool back, int ship = 0, DoorKind? door = null)
         {
             var line = new Line { Kind = kind, Arrows = arrows, Root = new GameObject("TrailLine") { layer = layer } };
             line.Root.transform.SetParent(transform, false);
@@ -184,16 +191,26 @@ namespace TrailLinesMod
                     var dot = new GameObject(arrows ? "Arrow" : "Dot") { layer = layer };
                     dot.transform.SetParent(line.Root.transform, false);
                     dot.transform.position = pos + normal * lift;
+                    var mesh = arrows ? arrow : quad;
+                    var look = mat;
                     if (arrows)
                     {
                         // lying on the ground, pointing along the line (back along it on a line that starts at the entrance)
-                        var dir = Vector3.ProjectOnPlane(back ? a - b : b - a, normal);
-                        if (dir.sqrMagnitude < 0.0001f) dir = Vector3.ProjectOnPlane(back ? Vector3.back : Vector3.forward, normal);
+                        bool backwards = back;
+                        if (ship != 0)
+                        {
+                            bool toDoor = door != null && line.Dots.Count % 2 == 0;
+                            backwards = toDoor ? ship > 0 : ship < 0;
+                            if (toDoor) look = MaterialFor(door.Value);
+                            else { look = shipMat; mesh = twinArrow; }
+                        }
+                        var dir = Vector3.ProjectOnPlane(backwards ? a - b : b - a, normal);
+                        if (dir.sqrMagnitude < 0.0001f) dir = Vector3.ProjectOnPlane(backwards ? Vector3.back : Vector3.forward, normal);
                         dot.transform.rotation = Quaternion.LookRotation(dir.normalized, normal);
                     }
-                    dot.AddComponent<MeshFilter>().sharedMesh = arrows ? arrow : quad;
+                    dot.AddComponent<MeshFilter>().sharedMesh = mesh;
                     var mr = dot.AddComponent<MeshRenderer>();
-                    mr.sharedMaterial = mat;
+                    mr.sharedMaterial = look;
                     mr.shadowCastingMode = ShadowCastingMode.Off;
                     mr.receiveShadows = false;
                     dot.SetActive(false);
@@ -282,7 +299,8 @@ namespace TrailLinesMod
                 quad = tmp.GetComponent<MeshFilter>().sharedMesh;
                 Destroy(tmp);
             }
-            if (arrow == null) arrow = ArrowMesh();
+            if (arrow == null) arrow = Chevron.Make("TrailLines arrow", twin: false);
+            if (twinArrow == null) twinArrow = Chevron.Make("TrailLines arrow to the ship", twin: true);
             if (mainMat == null || fireMat == null || shipMat == null)
             {
                 var shader = Shader.Find("HDRP/Unlit");
@@ -309,21 +327,6 @@ namespace TrailLinesMod
                 }
                 catch (Exception e) { Plugin.Log.LogWarning("Couldn't make the dots fog-free, they'll take the fog's colour: " + e.Message); }
             if (m.HasProperty("_CullMode")) m.SetFloat("_CullMode", 0f);
-            return m;
-        }
-
-        /// <summary>A flat v pointing forward (+Z), 1 wide, lying in the XZ plane: two arms meeting at the tip.</summary>
-        static Mesh ArrowMesh()
-        {
-            const float w = 0.5f, back = -0.25f, tip = 0.25f, thick = 0.22f;
-            var v = new[]
-            {
-                new Vector3(-w, 0f, back), new Vector3(0f, 0f, tip), new Vector3(0f, 0f, tip - thick), new Vector3(-w, 0f, back - thick),
-                new Vector3(w, 0f, back), new Vector3(0f, 0f, tip), new Vector3(0f, 0f, tip - thick), new Vector3(w, 0f, back - thick),
-            };
-            var m = new Mesh { name = "TrailLines arrow", vertices = v, triangles = new[] { 0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6 } };
-            m.RecalculateNormals();
-            m.RecalculateBounds();
             return m;
         }
 

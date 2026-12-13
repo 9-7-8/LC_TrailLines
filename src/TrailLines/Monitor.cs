@@ -10,15 +10,26 @@ namespace TrailLinesMod
     /// the ship (blue, worked out again every couple of seconds). Inside the facility the game already draws its own line from the
     /// followed player to the main entrance, so this adds nothing there. Same routes as the scan lines (around quicksand, water,
     /// death pits and mines). The lines are copies of the game's own radar line (its dotted material, width and layer), tinted, so
-    /// only the radar camera sees them; nothing is drawn in the world and nothing is sent.</summary>
+    /// only the radar camera sees them; nothing is drawn in the world and nothing is sent.
+    /// 0.4.1 (her ask 2026-12-12: "arrows showing which way is to the facility and which is to the ship"): arrowheads lie along
+    /// each line every few metres, sized by the radar camera's zoom. Towards the facility: a single v in the door's colour;
+    /// towards the ship: a double v in the ship's colour. A line between the ship and a door alternates the two. They are two
+    /// meshes per line (one per look), rebuilt only when the line or the zoom changes.</summary>
     internal sealed class Monitor : MonoBehaviour
     {
         const float LiftOnMap = 1.25f;      // as the game lifts its radar line
         const float FollowEvery = 2f;
         const float Wider = 1.6f;            // a little wider than the game's line, to read on a small screen
         const float Bright = 2.5f;           // the radar screen is dim: lift the colour (HDR) so red and blue read like the game's line
+        const float ArrowWidth = 0.075f;     // arrow width as a share of the radar camera's orthographic size (1.5 m at the game's ~20)
+        const float ArrowGap = 0.4f;         // distance between arrows, likewise (8 m at ~20)
+        const float ArrowLift = 0.3f;        // above the line, so the arrows draw over it
+        const float Pale = 0.35f;            // arrows are this much paler than their colour, so they read over a line of the same colour
+        const int MaxArrows = 120;           // per line
 
-        sealed class Job { public Vector3 From, To; public DoorKind Kind; public string Key; }
+        /// <summary>Ship: +1 when the line ends at the ship, -1 when it starts there. Door: the facility door at its other end, if any.</summary>
+        sealed class Job { public Vector3 From, To; public DoorKind Kind; public string Key; public int Ship; public DoorKind? Door; }
+        sealed class Arrows { public MeshFilter ToDoor, ToShip; public Vector3[] Corners; public int Ship; public DoorKind? Door; public int DoorCount, ShipCount; }
 
         internal static Monitor Instance;
         LineRenderer template;
@@ -30,11 +41,27 @@ namespace TrailLinesMod
         readonly List<Job> jobs = new List<Job>();
         readonly Dictionary<string, LineRenderer> lines = new Dictionary<string, LineRenderer>();
         readonly Dictionary<DoorKind, Material> mats = new Dictionary<DoorKind, Material>();
+        readonly Dictionary<string, Arrows> arrows = new Dictionary<string, Arrows>();
+        readonly Dictionary<DoorKind, Material> arrowMats = new Dictionary<DoorKind, Material>();
+        static readonly List<Vector3> vDoor = new List<Vector3>(), vShip = new List<Vector3>();
+        static readonly List<int> tDoor = new List<int>(), tShip = new List<int>();
+        float arrowsFor;
         string settingsSeen;
 
         internal int LineCount { get { int n = 0; foreach (var l in lines.Values) if (l != null && l.enabled) n++; return n; } }
         internal IEnumerable<KeyValuePair<string, LineRenderer>> Lines => lines;
         internal int Layer => layer;
+        /// <summary>Arrows on the monitor now: (towards a door, towards the ship), over the lines shown.</summary>
+        internal (int toDoor, int toShip) ArrowCounts
+        {
+            get
+            {
+                int d = 0, s = 0;
+                foreach (var kv in arrows)
+                    if (lines.TryGetValue(kv.Key, out var l) && l != null && l.enabled) { d += kv.Value.DoorCount; s += kv.Value.ShipCount; }
+                return (d, s);
+            }
+        }
 
         void Awake() => Instance = this;
 
@@ -58,7 +85,7 @@ namespace TrailLinesMod
             if (!Ready(screen)) { ClearAll(); return; }
 
             int now = sor.randomMapSeed * 31 + sor.currentLevelID;
-            string settings = $"{Plugin.MonitorMainToShip.Value}{Plugin.MonitorFireExits.Value}{Plugin.MonitorFollowed.Value}{Plugin.MainColor.Value}{Plugin.ShipColor.Value}{Plugin.FireColor.Value}";
+            string settings = $"{Plugin.MonitorMainToShip.Value}{Plugin.MonitorFireExits.Value}{Plugin.MonitorFollowed.Value}{Plugin.MainColor.Value}{Plugin.ShipColor.Value}{Plugin.FireColor.Value}{Plugin.TwoWayArrows.Value}";
             if (now != landing || settings != settingsSeen)
             {
                 ClearAll();
@@ -69,9 +96,9 @@ namespace TrailLinesMod
                     foreach (var d in Doors.Get(outside: true))
                     {
                         if (d.Kind == DoorKind.Main && Plugin.MonitorMainToShip.Value)
-                            jobs.Add(new Job { From = d.Position, To = ship.Value, Kind = DoorKind.Ship, Key = "main-ship" });
+                            jobs.Add(new Job { From = d.Position, To = ship.Value, Kind = DoorKind.Ship, Key = "main-ship", Ship = 1, Door = DoorKind.Main });
                         if (d.Kind == DoorKind.Fire && Plugin.MonitorFireExits.Value)
-                            jobs.Add(new Job { From = ship.Value, To = d.Position, Kind = DoorKind.Fire, Key = "ship-" + d.Id });
+                            jobs.Add(new Job { From = ship.Value, To = d.Position, Kind = DoorKind.Fire, Key = "ship-" + d.Id, Ship = -1, Door = DoorKind.Fire });
                     }
             }
 
@@ -81,7 +108,7 @@ namespace TrailLinesMod
                 var from = FollowedOutside(screen, sor);
                 var ship = Doors.ShipDoor();
                 if (from != null && ship != null && (ship.Value - from.Value).magnitude > 12f)
-                    jobs.Add(new Job { From = from.Value, To = ship.Value, Kind = DoorKind.Ship, Key = "followed" });
+                    jobs.Add(new Job { From = from.Value, To = ship.Value, Kind = DoorKind.Ship, Key = "followed", Ship = 1 });
                 else Hide("followed");
             }
             else if (!Plugin.MonitorFollowed.Value) Hide("followed");
@@ -90,7 +117,14 @@ namespace TrailLinesMod
             {
                 var j = jobs[0]; jobs.RemoveAt(0);
                 var r = Router.Route(j.From, j.To, hazards, Plugin.MaxDetour.Value);
-                if (r != null && r.Corners.Count > 1) Draw(j.Key, r.Corners, j.Kind); else Hide(j.Key);
+                if (r != null && r.Corners.Count > 1) Draw(j.Key, r.Corners, j); else Hide(j.Key);
+            }
+
+            // the arrows follow the radar's zoom (vanilla never changes it; a mod might)
+            if (Plugin.TwoWayArrows.Value)
+            {
+                float zoom = Zoom(screen.mapCamera);
+                if (Mathf.Abs(zoom - arrowsFor) > arrowsFor * 0.05f) { arrowsFor = zoom; foreach (var kv in arrows) Build(kv.Value); }
             }
 
             // the dots march along, as on the game's own radar line
@@ -136,8 +170,9 @@ namespace TrailLinesMod
             return true;
         }
 
-        void Draw(string key, List<Vector3> corners, DoorKind kind)
+        void Draw(string key, List<Vector3> corners, Job job)
         {
+            var kind = job.Kind;
             if (!lines.TryGetValue(key, out var lr) || lr == null)
             {
                 var go = new GameObject("TrailLinesMonitor " + key) { layer = layer };
@@ -158,21 +193,123 @@ namespace TrailLinesMod
             lr.positionCount = corners.Count;
             for (int i = 0; i < corners.Count; i++) lr.SetPosition(i, corners[i] + Vector3.up * LiftOnMap);
             lr.enabled = true;
+            if (Plugin.TwoWayArrows.Value) DrawArrows(key, corners, job);
         }
+
+        static float Zoom(Camera cam) => cam != null && cam.orthographic && cam.orthographicSize > 1f ? cam.orthographicSize : 20f;
+
+        void DrawArrows(string key, List<Vector3> corners, Job job)
+        {
+            if (!arrows.TryGetValue(key, out var a) || a.ToDoor == null || a.ToShip == null)
+            {
+                a = new Arrows { ToDoor = ArrowRenderer(key + " to the facility"), ToShip = ArrowRenderer(key + " to the ship") };
+                arrows[key] = a;
+            }
+            a.Ship = job.Ship; a.Door = job.Door;
+            a.Corners = corners.ToArray();
+            a.ToDoor.GetComponent<MeshRenderer>().sharedMaterial = job.Door != null ? ArrowMaterial(job.Door.Value) : null;
+            a.ToShip.GetComponent<MeshRenderer>().sharedMaterial = ArrowMaterial(DoorKind.Ship);
+            if (arrowsFor <= 0f) arrowsFor = Zoom(StartOfRound.Instance.mapScreen.mapCamera);
+            Build(a);
+        }
+
+        MeshFilter ArrowRenderer(string name)
+        {
+            var go = new GameObject("TrailLinesMonitor " + name) { layer = layer };
+            go.transform.SetParent(transform, false);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = new Mesh { name = go.name };
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            return mf;
+        }
+
+        /// <summary>Lays the arrows along the line, flat (the radar looks straight down), every ArrowGap of the zoom, from half a gap
+        /// in to a quarter gap from the end; alternating door / ship on a line with a door at one end.</summary>
+        void Build(Arrows a)
+        {
+            float width = arrowsFor * ArrowWidth, gap = arrowsFor * ArrowGap;
+            vDoor.Clear(); tDoor.Clear(); vShip.Clear(); tShip.Clear();
+            a.DoorCount = a.ShipCount = 0;
+            var c = a.Corners;
+            float total = 0f;
+            for (int i = 1; i < c.Length; i++) total += Vector3.Distance(c[i - 1], c[i]);
+            float walked = 0f, next = gap * 0.5f;
+            int k = 0;
+            for (int i = 1; i < c.Length && k < MaxArrows; i++)
+            {
+                Vector3 p = c[i - 1], q = c[i];
+                float len = Vector3.Distance(p, q);
+                var flat = new Vector3(q.x - p.x, 0f, q.z - p.z);
+                while (next <= walked + len && next <= total - gap * 0.25f && k < MaxArrows)
+                {
+                    if (flat.sqrMagnitude > 0.0001f)
+                    {
+                        var at = Vector3.Lerp(p, q, len > 0f ? (next - walked) / len : 0f) + Vector3.up * (LiftOnMap + ArrowLift);
+                        var toShip = a.Ship < 0 ? -flat : flat;
+                        if (a.Door != null && k % 2 == 0) { Chevron.Add(vDoor, tDoor, at, -toShip, Vector3.up, width, twin: false); a.DoorCount++; }
+                        else { Chevron.Add(vShip, tShip, at, toShip, Vector3.up, width, twin: true); a.ShipCount++; }
+                        k++;
+                    }
+                    next += gap;
+                }
+                walked += len;
+            }
+            Fill(a.ToDoor.sharedMesh, vDoor, tDoor);
+            Fill(a.ToShip.sharedMesh, vShip, tShip);
+            a.ToDoor.gameObject.SetActive(vDoor.Count > 0);
+            a.ToShip.gameObject.SetActive(vShip.Count > 0);
+        }
+
+        static void Fill(Mesh m, List<Vector3> v, List<int> t)
+        {
+            m.Clear();
+            m.SetVertices(v);
+            m.SetTriangles(t, 0);
+            m.RecalculateBounds();
+        }
+
+        /// <summary>The arrows' material: the game's radar line material again (so the radar camera draws it like its own line),
+        /// with the dotted pattern swapped for plain white, in the paler colour.</summary>
+        Material ArrowMaterial(DoorKind kind)
+        {
+            if (arrowMats.TryGetValue(kind, out var m) && m != null) return m;
+            m = new Material(template.sharedMaterial) { name = "TrailLines monitor arrow " + kind };
+            if (m.HasProperty("_UnlitColorMap")) { m.SetTexture("_UnlitColorMap", Texture2D.whiteTexture); m.SetTextureOffset("_UnlitColorMap", Vector2.zero); }
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", Texture2D.whiteTexture);
+            if (m.HasProperty("_CullMode")) m.SetFloat("_CullMode", 0f);
+            var c = Colour(kind);
+            c = Color.Lerp(c, Color.white, Pale);
+            c = new Color(c.r * Bright, c.g * Bright, c.b * Bright, 1f);
+            if (m.HasProperty("_UnlitColor")) m.SetColor("_UnlitColor", c); else m.color = c;
+            return arrowMats[kind] = m;
+        }
+
+        static Color Colour(DoorKind kind) =>
+            kind == DoorKind.Main ? Plugin.ParseColor(Plugin.MainColor, new Color(0.118f, 1f, 0f))
+            : kind == DoorKind.Ship ? Plugin.ParseColor(Plugin.ShipColor, new Color(0.31f, 0.72f, 1f))
+            : Plugin.ParseColor(Plugin.FireColor, new Color(1f, 0.1f, 0.1f));
 
         Material MaterialFor(DoorKind kind)
         {
             if (mats.TryGetValue(kind, out var m) && m != null) return m;
             m = new Material(template.sharedMaterial) { name = "TrailLines monitor " + kind };
-            var c = kind == DoorKind.Main ? Plugin.ParseColor(Plugin.MainColor, new Color(0.118f, 1f, 0f))
-                  : kind == DoorKind.Ship ? Plugin.ParseColor(Plugin.ShipColor, new Color(0.31f, 0.72f, 1f))
-                  : Plugin.ParseColor(Plugin.FireColor, new Color(1f, 0.1f, 0.1f));
+            var c = Colour(kind);
             c = new Color(c.r * Bright, c.g * Bright, c.b * Bright, 1f);
             if (m.HasProperty("_UnlitColor")) m.SetColor("_UnlitColor", c); else m.color = c;
             return mats[kind] = m;
         }
 
-        void Hide(string key) { if (lines.TryGetValue(key, out var lr) && lr != null) lr.enabled = false; }
+        void Hide(string key)
+        {
+            if (lines.TryGetValue(key, out var lr) && lr != null) lr.enabled = false;
+            if (arrows.TryGetValue(key, out var a))
+            {
+                if (a.ToDoor != null) a.ToDoor.gameObject.SetActive(false);
+                if (a.ToShip != null) a.ToShip.gameObject.SetActive(false);
+            }
+        }
 
         void ClearAll()
         {
@@ -180,6 +317,13 @@ namespace TrailLinesMod
             lines.Clear();
             foreach (var m in mats.Values) if (m != null) Destroy(m);
             mats.Clear();
+            foreach (var a in arrows.Values)
+                foreach (var mf in new[] { a.ToDoor, a.ToShip })
+                    if (mf != null) { Destroy(mf.sharedMesh); Destroy(mf.gameObject); }
+            arrows.Clear();
+            foreach (var m in arrowMats.Values) if (m != null) Destroy(m);
+            arrowMats.Clear();
+            arrowsFor = 0f;
             jobs.Clear();
             landing = int.MinValue; settingsSeen = null; hazards = null;
         }

@@ -20,11 +20,11 @@ namespace TrailLinesMod
     [BepInDependency(LobbyCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.4.0";
-        internal const string Description = "Scan to see glowing dotted lines on the ground showing the way back: inside to the main entrance (green), then to the ship (blue); outside straight to the ship. The ship's monitor shows the ways to the ship and the fire exits too. Routes avoid quicksand and water.";
+        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.4.1";
+        internal const string Description = "Scan to see glowing dotted lines on the ground showing the way back: inside to the main entrance (green), then to the ship (blue); outside straight to the ship. The ship's monitor shows the ways to the ship and the fire exits too. Arrows tell the two ways apart: a single v in the door's colour (green main entrance, red fire exit) points to the facility; a double v in the ship's blue points to the ship. Routes avoid quicksand and water.";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, OnScan, OnMonitor, MonitorMainToShip, MonitorFireExits, MonitorFollowed, YouToMainInside, MainToShip, YouToShip, YouToMainOutside, ShipToFireExits,
-            YouToEnteredDoor, YouToEveryExit, AvoidQuicksand, AvoidWater, AvoidDeathPits, AvoidMines, AvoidSteep;
+            YouToEnteredDoor, YouToEveryExit, AvoidQuicksand, AvoidWater, AvoidDeathPits, AvoidMines, AvoidSteep, TwoWayArrows;
         internal static ConfigEntry<string> MainColor, ShipColor, FireColor;
         internal static ConfigEntry<UnlockBy> UnlockedBy;
         internal static ConfigEntry<MarkerShape> InsideMarkers, OutsideMarkers;
@@ -86,6 +86,8 @@ namespace TrailLinesMod
                 "What the lines inside the facility are made of: Arrows (small v shapes lying on the floor, pointing towards the exit the line leads to) or Dots (the round dots of 0.3.1).");
             OutsideMarkers = Config.Bind("Look", "OutsideMarkers", MarkerShape.Arrows,
                 "What the lines outside are made of: Arrows (small v shapes lying on the ground, pointing towards the facility's entrance: the main entrance or a fire exit; on a line to the ship that doesn't touch an entrance, towards the ship) or Dots.");
+            TwoWayArrows = Config.Bind("Look", "ShipAndFacilityArrows", true,
+                "Arrows that tell the two ways apart, on the ship's monitor and on the scan lines outside. Towards the facility (the main entrance or a fire exit): a single v in that door's colour (green or red). Towards the ship: a double v in the ship's colour (blue). On the monitor they sit along every line, sized for the radar's zoom; a line between the ship and a door gets both kinds, alternating. Off: plain lines on the monitor, and the scan arrows of 0.4.0 (all pointing to the entrance).");
             ArrowSize = Config.Bind("Look", "ArrowSize", 0.3f, new ConfigDescription(
                 "Width of each arrow, in metres.", new AcceptableValueRange<float>(0.1f, 1f)));
             DotSpacing = Config.Bind("Look", "DotSpacing", 0.9f, new ConfigDescription(
@@ -115,7 +117,7 @@ namespace TrailLinesMod
                 "General/Enabled", "General/UnlockedBy", "General/StorePrice", "General/ShowWhenScanning", "General/ShowOnShipMonitor", "Monitor/MainEntranceToShip", "Monitor/ShipToFireExits",
                 "Monitor/FollowedToShip", "Lines/YouToMainEntranceInside", "Lines/MainEntranceToShip", "Lines/YouToShip", "Lines/YouToMainEntranceOutside",
                 "Lines/ShipToFireExits", "Lines/YouToEnteredDoor", "Lines/YouToEveryExit", "Look/MainEntranceLineColor", "Look/ShipLineColor",
-                "Look/FireExitLineColor", "Look/ShowSeconds", "Look/FadeSeconds", "Look/InsideMarkers", "Look/OutsideMarkers", "Look/ArrowSize", "Look/DotSize",
+                "Look/FireExitLineColor", "Look/ShowSeconds", "Look/FadeSeconds", "Look/InsideMarkers", "Look/OutsideMarkers", "Look/ShipAndFacilityArrows", "Look/ArrowSize", "Look/DotSize",
                 "Look/DotSpacing", "Look/Glow", "Safety/AvoidQuicksand", "Safety/AvoidWater", "Safety/AvoidDeathPits", "Safety/AvoidMines", "Safety/AvoidSteepSlopes", "Safety/SteepSlopeAngle",
                 "Safety/HazardMargin", "Safety/MaxDetour");
             LobbyCompat.TryRegister(Logger);

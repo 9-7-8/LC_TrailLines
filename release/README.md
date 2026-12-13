@@ -27,7 +27,14 @@ Whoever stays on the ship sees the routes on the **radar monitor** while the shi
 
 ![The ship's monitor with the routes to the fire exits and the ship](https://raw.githubusercontent.com/9-7-8/LC_TrailLines/master/docs/monitor.png)
 
-Scan lines and monitor lines each have their own on/off switch.
+**Arrows show which way is which.** Along every monitor line sit arrows, sized for the radar:
+
+- **Single v, in the door's colour** (green for the main entrance, red for a fire exit): this way to the **facility**.
+- **Double v, in the ship's blue:** this way to the **ship**.
+
+A line between the ship and a door has both, taking turns, so the person on the monitor can say "follow the double arrows" or "follow the green ones" without guessing which end is which. The scan lines outside use the same two arrows.
+
+Scan lines and monitor lines each have their own on/off switch, and so do the arrows (`ShipAndFacilityArrows`).
 
 ## Free, bought, or researched
 
@@ -40,7 +47,7 @@ Plain pathfinding walks you straight into the mud. Trail Lines goes **around qui
 ## Feels like part of the game
 
 - Only shows when you scan, a couple of seconds, then fades: no clutter on your screen while you play.
-- Small v-shaped arrows sit on the ground and point towards the facility's entrance, also on steep moons (dots are a setting, inside and outside separately). They run out towards the door as they appear.
+- Small v-shaped arrows sit on the ground, also on steep moons (dots are a setting, inside and outside separately). Inside they point to the exit; outside a single v points to the facility and a double blue v to the ship. They run out along the line as they appear.
 - Every line can be switched on or off, and the colours, timing, dot size and what to avoid are all in **LethalConfig**.
 - Lost in the dark? The colours are bright enough to read on the darkest moons, through fog and rain.
 
