@@ -242,7 +242,10 @@ namespace TrailLinesMod
 
         /// <summary>Where a marker sits: on the walking map near the point first (it follows the ground, also on slopes too
         /// steep for 0.3.1's short ray, which left dots buried in hills or floating over dips), then on the real floor just
-        /// under that. Falls back on 0.3.1's ray. The normal is the floor's slope (up when nothing was hit).</summary>
+        /// under that. Falls back on 0.3.1's ray. The normal is the floor's slope (up when nothing was hit).
+        /// 0.4.4: the walking map can reach under solid things (Experimentation's NavMesh runs on the ground inside the
+        /// solid end of the raised railway bridge, 1.7 m under its top), so a spot with something solid over it and nothing
+        /// open in between is not used: the floor straight under the line, else the top of what it is in.</summary>
         internal static bool Ground(Vector3 pos, int mask, out Vector3 at, out Vector3 normal)
         {
             at = pos; normal = Vector3.up;
@@ -251,6 +254,8 @@ namespace TrailLinesMod
             if (Physics.Raycast(start + Vector3.up * 0.6f, Vector3.down, out var hit, 1.2f, mask, QueryTriggerInteraction.Ignore)
                 || Physics.Raycast(pos + Vector3.up * 1.2f, Vector3.down, out hit, 2.6f, mask, QueryTriggerInteraction.Ignore))
             {
+                if (Inside(hit.point, mask) && (Floor(pos + Vector3.up * 1.2f, 2.6f, mask, out var under) || Floor(pos + Vector3.up * 2.5f, 3.9f, mask, out under, true)))
+                { hit = under; InsideMoved++; }
                 at = hit.point;
                 if (hit.normal.y > 0.3f) normal = hit.normal;
                 return true;
@@ -258,6 +263,24 @@ namespace TrailLinesMod
             at = start;
             return start != pos;
         }
+
+        /// <summary>Spots the walking map put inside something solid and Ground moved (counted for the game test).</summary>
+        internal static int InsideMoved;
+
+        /// <summary>Something solid within 3 m over the spot and a ray up from the spot hits nothing on the way to it: the
+        /// spot is inside it (rays don't hit a mesh from inside), not under a roof or a bridge.</summary>
+        internal static bool Inside(Vector3 v, int mask)
+        {
+            var hits = Physics.RaycastAll(v + Vector3.up * 3f, Vector3.down, 2.6f, mask, QueryTriggerInteraction.Ignore);
+            if (hits.Length == 0) return false;
+            float low = float.MaxValue;
+            foreach (var h in hits) low = Mathf.Min(low, h.point.y);
+            return !Physics.Raycast(v + Vector3.up * 0.02f, Vector3.up, low - v.y + 0.03f, mask, QueryTriggerInteraction.Ignore);
+        }
+
+        /// <summary>The first floor down from a point that isn't inside something itself (top: the first hit, which nothing is over).</summary>
+        static bool Floor(Vector3 from, float length, int mask, out RaycastHit hit, bool top = false) =>
+            Physics.Raycast(from, Vector3.down, out hit, length, mask, QueryTriggerInteraction.Ignore) && (top || !Inside(hit.point, mask));
 
         /// <summary>0.3.1's way, kept for the self-test's before/after count.</summary>
         internal static Vector3 OldGround(Vector3 pos, int mask) =>

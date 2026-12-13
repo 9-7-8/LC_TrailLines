@@ -153,9 +153,9 @@ namespace TrailLinesMod
                 Fact("ms", $"avg {(routes > 0 ? sumMs / routes : 0):F1}, max {maxMs:F1}");
                 Fact("ground", $"{gt.N} marker spots on the swept lines; more than 0.4 m off the ground: 0.3.1's ray {gt.OldOff} (worst {gt.OldMax:F1} m), now {gt.NewOff} (worst {gt.NewMax:F1} m): " +
                     $"{gt.Floating} floating, {gt.Buried} buried, {gt.Nothing} with no floor within 3 m; {gt.Covered} on a floor under something (0.4.1's check counted those as off); " +
-                    $"{gt.GapDots} more on straight bits off the walking map, not counted");
+                    $"{gt.GapDots} more on straight bits off the walking map, not counted; {gt.Moved} moved off a walking-map spot inside something solid");
                 foreach (var w in gt.Worst.OrderByDescending(x => x.off))
-                    Plugin.Log.LogDebug($"TL ground worst: {w.off:F2} m off at ({w.at.x:F1},{w.at.y:F1},{w.at.z:F1}) on {w.line}, moved {w.shift:F1} m sideways from the line: {w.what}");
+                    Plugin.Log.LogDebug($"TL ground worst: {w.off:F2} m off at ({w.at.x:F1},{w.at.y:F1},{w.at.z:F1}) on {w.line}{(w.lines > 1 ? $" and {w.lines - 1} more lines" : "")}, moved {w.shift:F1} m sideways from the line: {w.what}");
                 Check("on_the_ground", gt.NewOff <= gt.OldOff && gt.NewOff <= Math.Max(2, gt.N / 100), $"{gt.NewOff} of {gt.N} markers off the ground (0.3.1: {gt.OldOff})");
                 Check("routes_found", routes > 0, $"{routes} routes");
                 Check("routes_reach", shortOnes == 0, $"{shortOnes} routes stop where the walking map ends, short of their door or the ship");
@@ -438,9 +438,17 @@ namespace TrailLinesMod
             /// the new walking-map snap put a marker, against the real ground there.</summary>
             sealed class GroundTally
             {
-                public int N, OldOff, NewOff, Covered, Floating, Buried, Nothing, GapDots;
+                public int N, OldOff, NewOff, Covered, Floating, Buried, Nothing, GapDots, Moved;
                 public float OldMax, NewMax;
-                public readonly List<(float off, string line, Vector3 at, float shift, string what)> Worst = new List<(float, string, Vector3, float, string)>();
+                /// <summary>0.4.4: one entry per spot (within 0.5 m), with how many lines have a marker there.</summary>
+                public readonly List<(float off, string line, Vector3 at, float shift, string what, int lines)> Worst = new List<(float, string, Vector3, float, string, int)>();
+                public void AddWorst(float off, string line, Vector3 at, float shift, string what)
+                {
+                    int i = Worst.FindIndex(w => (w.at - at).sqrMagnitude < 0.25f);
+                    if (i >= 0) { var w = Worst[i]; Worst[i] = off > w.off ? (off, line, at, shift, what, w.lines + 1) : (w.off, w.line, w.at, w.shift, w.what, w.lines + 1); return; }
+                    Worst.Add((off, line, at, shift, what, 1));
+                    if (Worst.Count > 8) { Worst.Sort((x, y) => y.off.CompareTo(x.off)); Worst.RemoveAt(8); }
+                }
             }
 
             static void GroundCount(List<Vector3> corners, HashSet<int> gaps, string line, GroundTally t)
@@ -456,7 +464,9 @@ namespace TrailLinesMod
                         var pos = Vector3.Lerp(a, b, len > 0f ? (next - walked) / len : 0f);
                         if (gaps.Contains(i)) { t.GapDots++; continue; }   // 0.4.3: off the walking map on purpose (stairs, a gap)
                         var o = Trails.OldGround(pos, mask);
+                        int moved = Trails.InsideMoved;
                         Trails.Ground(pos, mask, out var g, out _);
+                        if (Trails.InsideMoved != moved) t.Moved++;
                         float eo = Off(o, mask, out _, out _), en = Off(g, mask, out var kind, out var what);
                         if (float.IsNaN(eo) || float.IsNaN(en)) continue;
                         t.N++;
@@ -467,8 +477,7 @@ namespace TrailLinesMod
                             t.NewOff++;
                             if (kind == 1) t.Floating++; else if (kind == 2) t.Buried++; else t.Nothing++;
                             var shift = new Vector2(g.x - pos.x, g.z - pos.z).magnitude;
-                            t.Worst.Add((en, line, g, shift, what));
-                            if (t.Worst.Count > 8) { t.Worst.Sort((x, y) => y.off.CompareTo(x.off)); t.Worst.RemoveAt(8); }
+                            t.AddWorst(en, line, g, shift, what);
                         }
                         t.OldMax = Mathf.Max(t.OldMax, eo); t.NewMax = Mathf.Max(t.NewMax, en);
                     }
