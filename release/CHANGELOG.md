@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5
+- Fixed: on Experimentation, markers where the lines cross the raised railway bridge were still inside its solid ends. They now go on top of the bridge, and a marker with no spot nearby outside solid matter is left out instead of hidden inside it.
+- Fixed: on steep slopes (the hillside next to Experimentation's ship) a few markers floated up to 1 m over the ground; they now sit on it.
+
 ## 0.4.4
 - Fixed: on Experimentation, markers next to the raised railway bridge were placed inside its solid end, out of sight (the game's walking map runs on the ground under it there). A marker whose spot is inside something solid now goes on the ground straight under the line, or on top of what it was inside.
 - The game test's list of the worst-placed markers shows each spot once, with how many lines pass it. Test only.

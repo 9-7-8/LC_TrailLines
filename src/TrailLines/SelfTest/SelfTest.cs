@@ -153,7 +153,7 @@ namespace TrailLinesMod
                 Fact("ms", $"avg {(routes > 0 ? sumMs / routes : 0):F1}, max {maxMs:F1}");
                 Fact("ground", $"{gt.N} marker spots on the swept lines; more than 0.4 m off the ground: 0.3.1's ray {gt.OldOff} (worst {gt.OldMax:F1} m), now {gt.NewOff} (worst {gt.NewMax:F1} m): " +
                     $"{gt.Floating} floating, {gt.Buried} buried, {gt.Nothing} with no floor within 3 m; {gt.Covered} on a floor under something (0.4.1's check counted those as off); " +
-                    $"{gt.GapDots} more on straight bits off the walking map, not counted; {gt.Moved} moved off a walking-map spot inside something solid");
+                    $"{gt.GapDots} more on straight bits off the walking map, not counted; {gt.Moved} moved off a walking-map spot inside something solid, {gt.Skipped} left out (no spot near them outside it)");
                 foreach (var w in gt.Worst.OrderByDescending(x => x.off))
                     Plugin.Log.LogDebug($"TL ground worst: {w.off:F2} m off at ({w.at.x:F1},{w.at.y:F1},{w.at.z:F1}) on {w.line}{(w.lines > 1 ? $" and {w.lines - 1} more lines" : "")}, moved {w.shift:F1} m sideways from the line: {w.what}");
                 Check("on_the_ground", gt.NewOff <= gt.OldOff && gt.NewOff <= Math.Max(2, gt.N / 100), $"{gt.NewOff} of {gt.N} markers off the ground (0.3.1: {gt.OldOff})");
@@ -438,7 +438,7 @@ namespace TrailLinesMod
             /// the new walking-map snap put a marker, against the real ground there.</summary>
             sealed class GroundTally
             {
-                public int N, OldOff, NewOff, Covered, Floating, Buried, Nothing, GapDots, Moved;
+                public int N, OldOff, NewOff, Covered, Floating, Buried, Nothing, GapDots, Moved, Skipped;
                 public float OldMax, NewMax;
                 /// <summary>0.4.4: one entry per spot (within 0.5 m), with how many lines have a marker there.</summary>
                 public readonly List<(float off, string line, Vector3 at, float shift, string what, int lines)> Worst = new List<(float, string, Vector3, float, string, int)>();
@@ -465,8 +465,9 @@ namespace TrailLinesMod
                         if (gaps.Contains(i)) { t.GapDots++; continue; }   // 0.4.3: off the walking map on purpose (stairs, a gap)
                         var o = Trails.OldGround(pos, mask);
                         int moved = Trails.InsideMoved;
-                        Trails.Ground(pos, mask, out var g, out _);
+                        Trails.Ground(pos, mask, out var g, out _, out var skip);
                         if (Trails.InsideMoved != moved) t.Moved++;
+                        if (skip) { t.Skipped++; continue; }   // 0.4.5: no marker drawn there (inside something solid)
                         float eo = Off(o, mask, out _, out _), en = Off(g, mask, out var kind, out var what);
                         if (float.IsNaN(eo) || float.IsNaN(en)) continue;
                         t.N++;

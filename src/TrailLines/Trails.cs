@@ -205,7 +205,8 @@ namespace TrailLinesMod
                         continue;
                     }
                     // sit on the ground: the walking map's straight segments cut through bumps, dips and steep slopes
-                    Ground(pos, mask, out pos, out var normal);
+                    Ground(pos, mask, out pos, out var normal, out var skip);
+                    if (skip) { next += spacing; continue; }   // 0.4.5: every spot near here is inside something solid
                     var dot = new GameObject(arrows ? "Arrow" : "Dot") { layer = layer };
                     dot.transform.SetParent(line.Root.transform, false);
                     dot.transform.position = pos + normal * lift;
@@ -245,17 +246,31 @@ namespace TrailLinesMod
         /// under that. Falls back on 0.3.1's ray. The normal is the floor's slope (up when nothing was hit).
         /// 0.4.4: the walking map can reach under solid things (Experimentation's NavMesh runs on the ground inside the
         /// solid end of the raised railway bridge, 1.7 m under its top), so a spot with something solid over it and nothing
-        /// open in between is not used: the floor straight under the line, else the top of what it is in.</summary>
-        internal static bool Ground(Vector3 pos, int mask, out Vector3 at, out Vector3 normal)
+        /// open in between is not used: the floor straight under the line, else the top of what it is in.
+        /// 0.4.5: the top is looked for over the walking-map spot first (Experimentation's NavMesh there lies on an invisible
+        /// box, navObstacle, inside the bridge, 1.7 m under the bridge's top, while the line between its corners runs in the
+        /// air beside the bridge's wall, where 0.4.4 found nothing); when nothing works the marker is left out (skip), a gap
+        /// in the line rather than a buried marker. And a third ray, 2 m down from the walking-map spot: on slopes of 40 to
+        /// 50 degrees next to the ship the NavMesh lies up to 1 m over the terrain, past the 0.6 m the first ray reached.</summary>
+        internal static bool Ground(Vector3 pos, int mask, out Vector3 at, out Vector3 normal) => Ground(pos, mask, out at, out normal, out _);
+
+        internal static bool Ground(Vector3 pos, int mask, out Vector3 at, out Vector3 normal, out bool skip)
         {
-            at = pos; normal = Vector3.up;
+            at = pos; normal = Vector3.up; skip = false;
             var start = pos;
             if (NavMesh.SamplePosition(pos, out var nh, 6f, NavMesh.AllAreas)) start = nh.position;
             if (Physics.Raycast(start + Vector3.up * 0.6f, Vector3.down, out var hit, 1.2f, mask, QueryTriggerInteraction.Ignore)
-                || Physics.Raycast(pos + Vector3.up * 1.2f, Vector3.down, out hit, 2.6f, mask, QueryTriggerInteraction.Ignore))
+                || Physics.Raycast(pos + Vector3.up * 1.2f, Vector3.down, out hit, 2.6f, mask, QueryTriggerInteraction.Ignore)
+                || Physics.Raycast(start + Vector3.up * 0.6f, Vector3.down, out hit, 2.6f, mask, QueryTriggerInteraction.Ignore))
             {
-                if (Inside(hit.point, mask) && (Floor(pos + Vector3.up * 1.2f, 2.6f, mask, out var under) || Floor(pos + Vector3.up * 2.5f, 3.9f, mask, out under, true)))
-                { hit = under; InsideMoved++; }
+                if (Inside(hit.point, mask))
+                {
+                    if (Floor(pos + Vector3.up * 1.2f, 2.6f, mask, out var under)
+                        || (Floor(hit.point + Vector3.up * 2.5f, 2.5f, mask, out under, true) && under.point.y > hit.point.y + 0.4f)
+                        || Floor(pos + Vector3.up * 2.5f, 3.9f, mask, out under, true))
+                    { hit = under; InsideMoved++; }
+                    else { at = hit.point; skip = true; InsideSkipped++; return false; }
+                }
                 at = hit.point;
                 if (hit.normal.y > 0.3f) normal = hit.normal;
                 return true;
@@ -265,7 +280,7 @@ namespace TrailLinesMod
         }
 
         /// <summary>Spots the walking map put inside something solid and Ground moved (counted for the game test).</summary>
-        internal static int InsideMoved;
+        internal static int InsideMoved, InsideSkipped;
 
         /// <summary>Something solid within 3 m over the spot and a ray up from the spot hits nothing on the way to it: the
         /// spot is inside it (rays don't hit a mesh from inside), not under a roof or a bridge.</summary>
