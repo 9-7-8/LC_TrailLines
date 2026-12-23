@@ -8,9 +8,21 @@ You're deep inside the facility, arms full of scrap, every corridor looks the sa
 
 ## What it shows
 
-- **Inside the facility:** a **green** line from you to the **main entrance**, and a **blue** line from the main entrance on to the **ship**, waiting outside for when you come out. The whole way home, in one scan.
-- **Outside:** a **blue** line from you straight to the **ship**.
-- **Want more?** Lines from the ship to every **fire exit** (**red**), from you to the main entrance outside, to the door you came in through or to every exit: each one is a switch in the settings.
+Seven routes, each sold twice: for scans **outside**, and for scans **inside the facility**. Each is its own purchase in the terminal store, under its own **TRAIL LINES** heading (with Store Sections; without it they're at the end of the item list).
+
+| Line | Outside: when you scan outside | Inside: when you scan inside the facility | Price (outside / inside) |
+|---|---|---|---|
+| Ship -> Main entrance | the ship to the main entrance, arrows to the main entrance (green) | the same line, laid outside, there if you step out before it fades | $40 / $50 |
+| Main entrance -> Ship | the main entrance to the ship, arrows to the ship (blue) | the same line, laid outside, waiting as you come out | $60 / $70 |
+| Ship -> Fire exits | the ship to each fire exit (red) | the same lines, laid outside | $80 / $90 |
+| Fire exits -> Ship | each fire exit to the ship (blue) | the same lines, laid outside | $100 / $110 |
+| Player -> Ship | you to the ship (blue) | you to the main entrance's inside door, and on outside to the ship: the whole way back | $150 / $200 |
+| Player -> Fire exits | you to each fire exit's outside door (red) | you to each fire exit's inside door | $150 / $175 |
+| Player -> Main entrance | you to the main entrance (green) | you to the main entrance's inside door | $150 / $175 |
+
+- **Buy one** at the terminal by typing its name, for example `ship to main outside` or `buy player to fire exits inside`. `info` and the name tells you what it draws; `trail lines` lists all fourteen and which you have. Once bought it stays with the ship until the crew is fired.
+- **Every line is a setting:** **Enabled** (always on, not in the store), **Store** (bought in the terminal, the default) or **Disabled** (off, not in the store), each with its own price. The host's settings and purchases count for everyone.
+- Bought both ways between the ship and a door? They make one line, with both arrows taking turns.
 - One colour per place, so you always know where a line leads: green = main entrance, blue = ship, red = fire exit.
 
 ![Outside: blue lines to the ship](https://raw.githubusercontent.com/9-7-8/LC_TrailLines/master/docs/outside-blue.png)
@@ -23,7 +35,7 @@ You're deep inside the facility, arms full of scrap, every corridor looks the sa
 
 ## On the ship's monitor too
 
-Whoever stays on the ship sees the routes on the **radar monitor** while the ship is landed: the way from the main entrance to the ship (blue), from the ship to every **fire exit** (red), and, when the player you're watching is outside, the way from them back to the ship. Now you can actually talk your crew home. Inside the facility the game's own line to the main entrance does the rest.
+Whoever stays on the ship sees the routes on the **radar monitor** while the ship is landed: the way between the main entrance and the ship (once the crew has Ship -> Main entrance or Main entrance -> Ship, outside), between the ship and every **fire exit** (Ship -> Fire exits or Fire exits -> Ship, outside), and, when the player you're watching is outside, the way from them back to the ship (Player -> Ship, outside). Now you can actually talk your crew home. Inside the facility the game's own line to the main entrance does the rest.
 
 ![The ship's monitor with the routes to the fire exits and the ship](https://raw.githubusercontent.com/9-7-8/LC_TrailLines/master/docs/monitor.png)
 
@@ -36,10 +48,6 @@ A line between the ship and a door has both, taking turns, so the person on the 
 
 Scan lines and monitor lines each have their own on/off switch, and so do the arrows (`ShipAndFacilityArrows`).
 
-## Free, bought, or researched
-
-By default the lines just work. Want them to be earned? Set `UnlockedBy` to **Store** and the crew buys them once as a ship upgrade (150 credits, or your price), or to **CompanyRnD** and they become a research project in Company R&D.
-
 ## It leads you around danger
 
 Plain pathfinding walks you straight into the mud. Trail Lines goes **around quicksand pits** (rain leaves them all over a moon), **around deep water** you could drown in (over the bridge or along the shore), around **death drops** and **landmines**, as long as the detour isn't silly. Where there's no safe way, the line takes the shortest crossing.
@@ -48,7 +56,7 @@ Plain pathfinding walks you straight into the mud. Trail Lines goes **around qui
 
 - Only shows when you scan, a couple of seconds, then fades: no clutter on your screen while you play.
 - Small v-shaped arrows sit on the ground, also on steep moons (dots are a setting, inside and outside separately). Inside they point to the exit; outside a single v points to the facility and a double blue v to the ship. They run out along the line as they appear.
-- Every line can be switched on or off, and the colours, timing, dot size and what to avoid are all in **LethalConfig**.
+- Every line can be Enabled, sold or Disabled, and the colours, timing, dot size and what to avoid are all in **LethalConfig**.
 - Lost in the dark? The colours are bright enough to read on the darkest moons, through fog and rain.
 
 ## Good to know

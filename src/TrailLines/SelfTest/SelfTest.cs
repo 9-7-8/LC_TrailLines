@@ -84,6 +84,11 @@ namespace TrailLinesMod
                 bool allowDeath = sorNow.allowLocalPlayerDeath;
                 sorNow.allowLocalPlayerDeath = false;
                 Fact("player_kept_alive", $"for the test (deaths were {(allowDeath ? "on" : "off")} before)");
+                // 0.5.0: the test starts from 0.4.x's default lines, each set to Enabled, the rest Disabled; put back after
+                var modes = Shop.All.Select(d => d.Mode.Value).ToList();
+                foreach (var d in Shop.All) d.Mode.Value = LineAccess.Disabled;
+                Line(Route.MainToShip, false, LineAccess.Enabled); Line(Route.PlayerToShip, false, LineAccess.Enabled);
+                Line(Route.MainToShip, true, LineAccess.Enabled); Line(Route.PlayerToMain, true, LineAccess.Enabled);
                 IEnumerator body = null;
                 try { body = Body(); }
                 catch (Exception e) { Check("setup", false, e.ToString()); }
@@ -97,8 +102,11 @@ namespace TrailLinesMod
                         yield return body.Current;
                     }
                 if (StartOfRound.Instance != null) StartOfRound.Instance.allowLocalPlayerDeath = allowDeath;
+                for (int i = 0; i < modes.Count; i++) { Shop.All[i].Mode.Value = modes[i]; Shop.SetBought(Shop.All[i], false); }
                 Plugin.Log.LogInfo($"TL RESULT {(fails > 0 ? "FAILED" : voids > 0 ? "VOID" : "PASSED")}: {fails} failed checks, {voids} void (player dead), {facts} facts");
             }
+
+            static void Line(Route r, bool inside, LineAccess m) => Shop.Get(r, inside).Mode.Value = m;
 
             IEnumerator Body()
             {
@@ -248,39 +256,42 @@ namespace TrailLinesMod
                 Plugin.OnMonitor.Value = true;
                 yield return new WaitForSeconds(life);
 
-                // 2a. how the crew gets the lines (5gx, her answer Q37): Store = only once bought; CompanyRnD without it = free
-                var reg = LethalLib.Modules.Unlockables.registeredUnlockables.FirstOrDefault(r => r.unlockable.unlockableName == Unlock.Name);
-                Check("store_hidden_when_free", reg != null && reg.disabled, reg == null ? "not registered" : $"disabled={reg.disabled}");
-                var u = sor.unlockablesList.unlockables.FirstOrDefault(x => x.unlockableName == Unlock.Name);
-                Plugin.UnlockedBy.Value = UnlockBy.Store;
+                // 2a. the store (0.5.0): a Store line isn't drawn until bought, is listed in the store, and goes when bought
+                var sm = Shop.Get(Route.ShipToMain, false);
+                Line(Route.MainToShip, false, LineAccess.Store);
+                Line(Route.ShipToMain, false, LineAccess.Store);
                 yield return null; yield return null;
+                string page;
+                try { var term = UnityEngine.Object.FindObjectOfType<Terminal>(); page = term.TextPostProcess("[buyableItemsList]", ScriptableObject.CreateInstance<TerminalNode>()); }
+                catch (Exception e) { page = "store page failed: " + e.Message; }
+                bool listed = Shop.ForSale(sm) && page.Contains($"* {sm.Name}  //  Price: ${Shop.Price(sm)}");
+                var typed = Shop.Typed("buy ship to main outside");
+                Check("store_typed", typed != null && typed.Value.route == Route.ShipToMain && typed.Value.inside == false
+                    && Shop.Typed("ship -> main entrance (inside)")?.inside == true && Shop.Typed("buy shovel") == null && Shop.Typed("moons") == null,
+                    $"typed names: {typed}");
                 yield return Scan();
-                Check("store_not_bought", tr.LineCount == 0 && mon.LineCount == 0 && reg != null && !reg.disabled && reg.price == Plugin.StorePrice.Value,
-                    $"not bought: {tr.LineCount} scan lines, {mon.LineCount} monitor lines, in the store {reg != null && !reg.disabled} at {reg?.price}");
+                Check("store_not_bought", listed && !tr.LastRoutes.Any(x => x.name.Contains("main entrance")) && mon.LineCount == wantMon - 1,
+                    $"not bought: for sale {listed}, {tr.LineCount} scan lines ({Names(tr)}), {mon.LineCount} monitor lines; store page: {page.Replace("\n", " | ")}");
                 yield return new WaitForSeconds(life);
-                if (u != null) u.hasBeenUnlockedByPlayer = true;
+                Shop.SetBought(sm, true);
                 yield return null; yield return null;
+                yield return new WaitForSeconds(3f);
                 yield return Scan();
-                Check("store_bought", tr.LineCount > 0 && mon.LineCount == wantMon, $"bought: {tr.LineCount} scan lines, {mon.LineCount} monitor lines");
-                if (u != null) u.hasBeenUnlockedByPlayer = false;
-                yield return new WaitForSeconds(life);
-                bool crd = BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Unlock.CrdGuid);
-                Plugin.UnlockedBy.Value = UnlockBy.CompanyRnD;
-                yield return null; yield return null;
-                yield return Scan();
-                Check(crd ? "crd_not_researched" : "crd_missing_free", crd ? tr.LineCount == 0 : tr.LineCount > 0, $"{(crd ? "Company R&D installed, not researched" : "no Company R&D")}: {tr.LineCount} scan lines");
-                Plugin.UnlockedBy.Value = UnlockBy.Free;
+                Check("store_bought_one_way", tr.LastRoutes.Any(x => x.name == "ship to the main entrance") && !Shop.ForSale(sm) && mon.LineCount == wantMon,
+                    $"Ship -> Main entrance bought: {Names(tr)}, {mon.LineCount} monitor lines");
+                Shop.SetBought(sm, false);
+                Line(Route.ShipToMain, false, LineAccess.Disabled); Line(Route.MainToShip, false, LineAccess.Enabled);
                 yield return new WaitForSeconds(life);
 
                 // 2b. every outdoor line switched on, for all three colours in one picture
-                Plugin.ShipToFireExits.Value = true; Plugin.YouToMainOutside.Value = true;
+                Line(Route.ShipToFire, false, LineAccess.Enabled); Line(Route.PlayerToMain, false, LineAccess.Enabled);
                 yield return Scan();
                 int want = (nearMain ? 1 : 3) + fires;
                 Check("outside_all_lines", tr.LineCount == want, $"{tr.LineCount} lines (expected {want}): {Names(tr)}");
                 var toMain = tr.LastRoutes.FirstOrDefault(x => x.name == "you to the main entrance").route;
                 if (toMain != null) { Face(p, toMain.Corners); yield return new WaitForSeconds(0.4f); }
                 yield return FixedShot(Path.Combine(shots, $"{moon}-1b-outside-all.png"), "outside_all");
-                Plugin.ShipToFireExits.Value = false; Plugin.YouToMainOutside.Value = false;
+                Line(Route.ShipToFire, false, LineAccess.Disabled); Line(Route.PlayerToMain, false, LineAccess.Disabled);
                 yield return new WaitForSeconds(life);
 
                 // 3. inside, in through the main entrance, then scan from deep inside: you to the main entrance + on to the ship
@@ -298,15 +309,10 @@ namespace TrailLinesMod
                 if (back != null) { Face(p, back.Corners); yield return new WaitForSeconds(0.4f); }
                 ScreenCapture.CaptureScreenshot(Path.Combine(shots, $"{moon}-2-inside.png"));
                 yield return new WaitForSeconds(life);
-                Plugin.YouToEnteredDoor.Value = true;
-                yield return Scan();
-                Check("inside_entered_door_same", tr.LineCount == 2, $"came in by the main door, so no extra line: {tr.LineCount} lines: {Names(tr)}");
-                Plugin.YouToEnteredDoor.Value = false;
-                yield return new WaitForSeconds(life);
-                Plugin.YouToEveryExit.Value = true;
+                Line(Route.PlayerToFire, true, LineAccess.Enabled);
                 yield return Scan();
                 Check("inside_every_exit", tr.LineCount == inside.Count + 1, $"{tr.LineCount} lines for {inside.Count} exits + main entrance to the ship: {Names(tr)}");
-                Plugin.YouToEveryExit.Value = false;
+                Line(Route.PlayerToFire, true, LineAccess.Disabled);
                 yield return new WaitForSeconds(life);
 
                 // back out by the same door, for the smoke test to carry on

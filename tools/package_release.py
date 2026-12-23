@@ -16,7 +16,7 @@ manifest = {
     "name": "Trail_Lines",
     "version_number": version,
     "website_url": "https://github.com/9-7-8/LC_TrailLines",
-    "description": "Scan to see glowing dotted lines on the ground showing the way back: inside to the main entrance (green), then on to the ship (blue); outside straight to the ship. Fire exits (red) optional. Lines avoid quicksand and deep water.",
+    "description": "Scan to see glowing lines on the ground between the ship, the main entrance, the fire exits and you, outside and inside the facility. 14 lines, each Enabled, sold in its own TRAIL LINES store section, or Disabled. Routes avoid quicksand and water.",
     "dependencies": ["BepInEx-BepInExPack-5.4.2305", "Evaisa-LethalLib-1.2.0"],
 }
 assert len(manifest["description"]) <= 250, len(manifest["description"])

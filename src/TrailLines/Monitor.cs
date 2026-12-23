@@ -79,13 +79,17 @@ namespace TrailLinesMod
         {
             var sor = StartOfRound.Instance;
             var screen = sor != null ? sor.mapScreen : null;
-            if (!Plugin.On || !Plugin.OnMonitor.Value || !Unlock.Ready || sor == null || screen == null || screen.mapCamera == null
+            if (!Plugin.On || !Plugin.OnMonitor.Value || sor == null || screen == null || screen.mapCamera == null
                 || sor.inShipPhase || !sor.shipHasLanded || sor.shipIsLeaving)
             { ClearAll(); return; }
             if (!Ready(screen)) { ClearAll(); return; }
 
             int now = sor.randomMapSeed * 31 + sor.currentLevelID;
-            string settings = $"{Plugin.MonitorMainToShip.Value}{Plugin.MonitorFireExits.Value}{Plugin.MonitorFollowed.Value}{Plugin.MainColor.Value}{Plugin.ShipColor.Value}{Plugin.FireColor.Value}{Plugin.TwoWayArrows.Value}";
+            // 0.5.0: each monitor line goes with the outside line(s) the crew has (Shop)
+            bool mainShip = Plugin.MonitorMainToShip.Value && (Shop.Has(Route.MainToShip, false) || Shop.Has(Route.ShipToMain, false));
+            bool fireShip = Plugin.MonitorFireExits.Value && (Shop.Has(Route.ShipToFire, false) || Shop.Has(Route.FireToShip, false));
+            bool followed = Plugin.MonitorFollowed.Value && Shop.Has(Route.PlayerToShip, false);
+            string settings = $"{mainShip}{fireShip}{followed}{Plugin.MonitorMainToShip.Value}{Plugin.MonitorFireExits.Value}{Plugin.MonitorFollowed.Value}{Plugin.MainColor.Value}{Plugin.ShipColor.Value}{Plugin.FireColor.Value}{Plugin.TwoWayArrows.Value}";
             if (now != landing || settings != settingsSeen)
             {
                 ClearAll();
@@ -95,14 +99,14 @@ namespace TrailLinesMod
                 if (ship != null)
                     foreach (var d in Doors.Get(outside: true))
                     {
-                        if (d.Kind == DoorKind.Main && Plugin.MonitorMainToShip.Value)
+                        if (d.Kind == DoorKind.Main && mainShip)
                             jobs.Add(new Job { From = d.Position, To = ship.Value, Kind = DoorKind.Ship, Key = "main-ship", Ship = 1, Door = DoorKind.Main });
-                        if (d.Kind == DoorKind.Fire && Plugin.MonitorFireExits.Value)
+                        if (d.Kind == DoorKind.Fire && fireShip)
                             jobs.Add(new Job { From = ship.Value, To = d.Position, Kind = DoorKind.Fire, Key = "ship-" + d.Id, Ship = -1, Door = DoorKind.Fire });
                     }
             }
 
-            if (Plugin.MonitorFollowed.Value && Time.time >= followAt)
+            if (followed && Time.time >= followAt)
             {
                 followAt = Time.time + FollowEvery;
                 var from = FollowedOutside(screen, sor);
@@ -111,7 +115,7 @@ namespace TrailLinesMod
                     jobs.Add(new Job { From = from.Value, To = ship.Value, Kind = DoorKind.Ship, Key = "followed", Ship = 1 });
                 else Hide("followed");
             }
-            else if (!Plugin.MonitorFollowed.Value) Hide("followed");
+            else if (!followed) Hide("followed");
 
             if (jobs.Count > 0)   // one route a frame, so the monitor never stalls the game
             {

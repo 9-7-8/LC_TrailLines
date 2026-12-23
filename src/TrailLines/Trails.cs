@@ -61,7 +61,7 @@ namespace TrailLinesMod
             var p = GameNetworkManager.Instance?.localPlayerController;
             var sor = StartOfRound.Instance;
             var hud = HUDManager.Instance;
-            if (p == null || sor == null || hud == null || !Plugin.On || !Plugin.OnScan.Value || !Unlock.Ready) { Clear(); jobs.Clear(); return; }
+            if (p == null || sor == null || hud == null || !Plugin.On || !Plugin.OnScan.Value) { Clear(); jobs.Clear(); return; }
             if (!sor.shipHasLanded && shipRoutes.Count > 0) { shipRoutes.Clear(); shipRoutesFor = int.MinValue; }
 
             float ping = hud.playerPingingScan;
@@ -101,43 +101,58 @@ namespace TrailLinesMod
             foreach (var d in outsideDoors) if (d.Kind == DoorKind.Main) mainOut = d;
             int landing = sor.randomMapSeed * 31 + sor.currentLevelID;
             if (landing != shipRoutesFor) { shipRoutes.Clear(); shipRoutesFor = landing; }
-            if (p.isInsideFactory)
+            // 0.5.0: each route is a line of its own, outside and inside (Shop); the host's settings and the crew's purchases decide
+            bool inside = p.isInsideFactory;
+            bool H(Route r) => Shop.Has(r, inside);
+            bool toShip = H(Route.MainToShip), toMain = H(Route.ShipToMain);
+            if (inside)
             {
                 var doors = Doors.Get(outside: false);
                 if (doors.Count == 0) return;
                 var added = new HashSet<int>();
-                if (Plugin.YouToMainInside.Value)
+                // Player -> Ship inside is the whole way back: you to the main entrance, then the main entrance to the ship
+                if (H(Route.PlayerToMain) || H(Route.PlayerToShip))
                     foreach (var d in doors) if (d.Kind == DoorKind.Main && added.Add(d.Id)) Add(you, d, null, "you to the main entrance", inside: true);
-                if (Plugin.YouToEnteredDoor.Value)
-                {
-                    Spot? pick = null;
-                    foreach (var d in doors) if (d.Id == Doors.LastEnteredId) pick = d;
-                    if (pick == null)
-                    {
-                        float best = float.MaxValue;
-                        foreach (var d in doors) { float dist = (d.Position - you).sqrMagnitude; if (dist < best) { best = dist; pick = d; } }
-                    }
-                    if (added.Add(pick.Value.Id)) Add(you, pick.Value, null, "you to the door you came in", inside: true);
-                }
-                if (Plugin.YouToEveryExit.Value)
-                    foreach (var d in doors) if (added.Add(d.Id)) Add(you, d, null, $"you to exit {d.Id}", inside: true);
-                // the rest of the way: it waits outside the main door for when you come out
-                if (Plugin.MainToShip.Value && mainOut != null && ship != null)
-                    AddTo(mainOut.Value.Position, ship.Value, DoorKind.Ship, "main-ship", "main entrance to the ship", back: true, door: DoorKind.Main);
+                if (H(Route.PlayerToFire))
+                    foreach (var d in doors) if (d.Kind == DoorKind.Fire && added.Add(d.Id)) Add(you, d, null, $"you to exit {d.Id}", inside: true);
+                toShip |= H(Route.PlayerToShip);
             }
-            else
+            // lines between the ship and the doors: drawn outside (inside, they wait outside for when you come out)
+            bool atShip = !inside && ship != null && (p.isInHangarShipRoom || (ship.Value - you).magnitude < 20f);
+            bool atMain = !inside && mainOut != null && (mainOut.Value.Position - you).magnitude < 20f;
+            bool mainLine = (toShip || toMain) && mainOut != null && ship != null;
+            if (mainLine) MainShip(mainOut.Value.Position, ship.Value, toShip, toMain);
+            if (ship != null)
             {
-                bool atShip = ship != null && (p.isInHangarShipRoom || (ship.Value - you).magnitude < 20f);
-                bool atMain = mainOut != null && (mainOut.Value.Position - you).magnitude < 20f;
-                if (Plugin.MainToShip.Value && mainOut != null && ship != null)
-                    AddTo(mainOut.Value.Position, ship.Value, DoorKind.Ship, "main-ship", "main entrance to the ship", back: true, door: DoorKind.Main);
-                if (Plugin.YouToShip.Value && ship != null && !atShip && !(atMain && Plugin.MainToShip.Value))
-                    AddTo(you, ship.Value, DoorKind.Ship, null, "you to the ship");
-                if (Plugin.YouToMainOutside.Value && mainOut != null && !atMain && !(atShip && Plugin.MainToShip.Value))
-                    Add(you, mainOut.Value, null, "you to the main entrance");
-                if (Plugin.ShipToFireExits.Value && ship != null)
-                    foreach (var d in outsideDoors) if (d.Kind == DoorKind.Fire) Add(ship.Value, d, "ship-" + d.Id, $"ship to fire exit {d.Id}", fromShip: true);
+                bool toFire = H(Route.ShipToFire), fireToShip = H(Route.FireToShip);
+                if (toFire || fireToShip)
+                    foreach (var d in outsideDoors) if (d.Kind == DoorKind.Fire) FireShip(ship.Value, d, toFire, fireToShip);
             }
+            if (inside) return;
+            if (H(Route.PlayerToShip) && ship != null && !atShip && !(atMain && mainLine))
+                AddTo(you, ship.Value, DoorKind.Ship, null, "you to the ship");
+            if (H(Route.PlayerToMain) && mainOut != null && !atMain && !(atShip && mainLine))
+                Add(you, mainOut.Value, null, "you to the main entrance");
+            if (H(Route.PlayerToFire))
+                foreach (var d in outsideDoors)
+                    if (d.Kind == DoorKind.Fire && (d.Position - you).magnitude >= 20f) Add(you, d, null, $"you to fire exit {d.Id}");
+        }
+
+        /// <summary>The main entrance to the ship (worked out once per landing). Both ways bought: 0.4.1's line, arrows of both
+        /// looks alternating; one way: blue to the ship, or green to the main entrance.</summary>
+        void MainShip(Vector3 main, Vector3 ship, bool toShip, bool toMain)
+        {
+            if (toShip && toMain) AddTo(main, ship, DoorKind.Ship, "main-ship", "main entrance to the ship", back: true, door: DoorKind.Main);
+            else if (toShip) AddTo(main, ship, DoorKind.Ship, "main-ship", "main entrance to the ship");
+            else jobs.Add(new Job { From = main, To = ship, Kind = DoorKind.Main, Key = "main-ship", Name = "ship to the main entrance", Back = true });
+        }
+
+        /// <summary>The ship to a fire exit (worked out once per landing). Both ways: 0.4.1's line; one way: red to the fire exit, or blue to the ship.</summary>
+        void FireShip(Vector3 ship, Spot fire, bool toFire, bool toShip)
+        {
+            if (toFire && toShip) Add(ship, fire, "ship-" + fire.Id, $"ship to fire exit {fire.Id}", fromShip: true);
+            else if (toFire) jobs.Add(new Job { From = ship, To = fire.Position, Kind = DoorKind.Fire, Key = "ship-" + fire.Id, Name = $"ship to fire exit {fire.Id}" });
+            else jobs.Add(new Job { From = ship, To = fire.Position, Kind = DoorKind.Ship, Key = "ship-" + fire.Id, Name = $"fire exit {fire.Id} to the ship", Back = true, Ship = -1 });
         }
 
         void Add(Vector3 from, Spot to, string key, string name, bool inside = false, bool fromShip = false) =>

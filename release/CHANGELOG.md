@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+- New: every line is its own store purchase, under its own **TRAIL LINES** heading in the store (with Store Sections 0.2.0 or later). Seven routes, each for scans outside and for scans inside the facility: Ship -> Main entrance ($40 / $50 inside), Main entrance -> Ship ($60 / $70), Ship -> Fire exits ($80 / $90), Fire exits -> Ship ($100 / $110), Player -> Ship ($150 / $200), Player -> Fire exits ($150 / $175), Player -> Main entrance ($150 / $175).
+- Each line has a setting, Enabled (always on, not in the store), Store (the default) or Disabled (off, not in the store), and a price, under [Outside lines] and [Inside lines]. The host's settings count; purchases are made by the host, saved with the ship, sent to everyone, and lost when the crew is fired.
+- Each item's store line says where it starts and ends and whether it is outside or inside; `info <name>` explains what it draws, and `trail lines` lists all fourteen.
+- One-way lines: a line bought one way has arrows pointing that way only (blue to the ship, green to the main entrance, red to a fire exit). Both ways between the ship and a door make one line with both arrows, as before.
+- New line: you to each fire exit outside (Player -> Fire exits, outside).
+- The ship's monitor shows the main entrance and fire exit lines once the crew has either direction outside, and the followed player's line with Player -> Ship (outside).
+- Removed: `UnlockedBy` (Free / Store / CompanyRnD) and `StorePrice`, the [Lines] switches, `YouToEnteredDoor` and `YouToEveryExit` (Player -> Main entrance and Player -> Fire exits inside cover every exit). Their keys are dropped from the settings file. The Company R&D research project is gone. Everything starts as Store, so a crew that had the lines for free buys them now, or the host sets them to Enabled.
+
 ## 0.4.6
 - No change in the game: the lines are drawn exactly as in 0.4.5. The game test keeps the player alive while it runs (a modded enemy killed the player in 0.4.5's test run, and a dead player gets no lines, so most checks failed), and marks checks made after a death as void. Test only.
 
