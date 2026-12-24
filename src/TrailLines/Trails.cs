@@ -34,6 +34,7 @@ namespace TrailLinesMod
         int shipRoutesFor = int.MinValue;
         static Mesh quad, arrow, twinArrow;
         static Material mainMat, fireMat, shipMat, dropMat;
+        Color mainColor, fireColor, shipColor, dropColor;
         int layer = -1;
 
         internal bool Showing => lines.Count > 0;
@@ -195,6 +196,11 @@ namespace TrailLinesMod
                 lines.Add(Build(route.Corners, route.Gaps, job.Kind, shape == MarkerShape.Arrows, job.Back, twoWay ? job.Ship : 0, job.Door));
             }
             done.Clear();
+            // the colour settings are read once per scan, not on every frame the lines show
+            mainColor = Plugin.ParseColor(Plugin.MainColor, new Color(0.118f, 1f, 0f));
+            fireColor = Plugin.ParseColor(Plugin.FireColor, new Color(1f, 0.1f, 0.1f));
+            shipColor = Plugin.ParseColor(Plugin.ShipColor, new Color(0.31f, 0.72f, 1f));
+            dropColor = Plugin.ParseColor(Plugin.DropshipColor, new Color(1f, 0.69f, 0f));
             shownAt = Time.time;
         }
 
@@ -321,12 +327,15 @@ namespace TrailLinesMod
 
         /// <summary>Something solid within 3 m over the spot and a ray up from the spot hits nothing on the way to it: the
         /// spot is inside it (rays don't hit a mesh from inside), not under a roof or a bridge.</summary>
+        static readonly RaycastHit[] overhead = new RaycastHit[64];   // far more than 2.6 m of air can hold
+
         internal static bool Inside(Vector3 v, int mask)
         {
-            var hits = Physics.RaycastAll(v + Vector3.up * 3f, Vector3.down, 2.6f, mask, QueryTriggerInteraction.Ignore);
-            if (hits.Length == 0) return false;
+            // into a buffer kept for this: Ground asks for every metre of every route and every marker (RaycastAll made an array each time)
+            int n = Physics.RaycastNonAlloc(v + Vector3.up * 3f, Vector3.down, overhead, 2.6f, mask, QueryTriggerInteraction.Ignore);
+            if (n == 0) return false;
             float low = float.MaxValue;
-            foreach (var h in hits) low = Mathf.Min(low, h.point.y);
+            for (int i = 0; i < n; i++) low = Mathf.Min(low, overhead[i].point.y);
             return !Physics.Raycast(v + Vector3.up * 0.02f, Vector3.up, low - v.y + 0.03f, mask, QueryTriggerInteraction.Ignore);
         }
 
@@ -347,10 +356,10 @@ namespace TrailLinesMod
             // a gentle shimmer while lit, a brief flare as the dots arrive
             fadeAlpha = level;
             float glow = Plugin.Glow.Value * (1f + 0.15f * Mathf.Sin(Time.time * 5f)) * (age < Reveal ? 1.4f : 1f) * level;
-            SetColour(mainMat, Plugin.ParseColor(Plugin.MainColor, new Color(0.118f, 1f, 0f)), glow);
-            SetColour(fireMat, Plugin.ParseColor(Plugin.FireColor, new Color(1f, 0.1f, 0.1f)), glow);
-            SetColour(shipMat, Plugin.ParseColor(Plugin.ShipColor, new Color(0.31f, 0.72f, 1f)), glow);
-            SetColour(dropMat, Plugin.ParseColor(Plugin.DropshipColor, new Color(1f, 0.69f, 0f)), glow);
+            SetColour(mainMat, mainColor, glow);
+            SetColour(fireMat, fireColor, glow);
+            SetColour(shipMat, shipColor, glow);
+            SetColour(dropMat, dropColor, glow);
             float shrink = Mathf.Lerp(0.3f, 1f, level);
             var size = Vector3.one * (Plugin.DotSize.Value * shrink);
             var arrowSize = Vector3.one * (Plugin.ArrowSize.Value * shrink);

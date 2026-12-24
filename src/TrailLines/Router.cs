@@ -301,7 +301,9 @@ namespace TrailLinesMod
 
         /// <summary>Walks a leg every metre on the real ground (Trails.Ground) and marks each stretch steeper than
         /// SteepSlopeAngle, at least 2 m long, as a steep-slope hazard, unless a hazard already covers it. Stairs are
-        /// gentler than the default 45 degrees, so they stay usable.</summary>
+        /// gentler than the default 45 degrees, so they stay usable. A stretch already marked is never marked again, also
+        /// when it is in skip (0.6.8: one judged unavoidable was added again on every round and every re-route, so the
+        /// monitor's hazard set grew all landing and each round was spent on the same stretch).</summary>
         static void FindSteep(List<Vector3> leg, HazardSet hz, HashSet<int> skip, Result r)
         {
             int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
@@ -330,7 +332,7 @@ namespace TrailLinesMod
                     Vector3 s0 = pts[start], s1 = pts[end];
                     float len = new Vector2(s1.x - s0.x, s1.z - s0.z).magnitude;
                     var mid = (s0 + s1) * 0.5f;
-                    if (len >= 2f && hz.HitAt(mid, skip) < 0) { hz.AddSteep(mid, len * 0.5f + 0.5f); r.SteepFound++; }
+                    if (len >= 2f && hz.HitAt(mid, skip) < 0 && !hz.SteepAt(mid)) { hz.AddSteep(mid, len * 0.5f + 0.5f); r.SteepFound++; }
                     start = -1;
                 }
             }

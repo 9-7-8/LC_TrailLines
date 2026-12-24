@@ -106,6 +106,17 @@ namespace TrailLinesMod
             return -1;
         }
 
+        /// <summary>Is <paramref name="p"/> on a steep stretch that is already marked (AddSteep)? HitAt with a skip list
+        /// can't tell: it passes over the stretches judged unavoidable, which are still marked.</summary>
+        internal bool SteepAt(Vector3 p)
+        {
+            long key = ((long)Mathf.FloorToInt(p.x / Cell) << 32) ^ (uint)Mathf.FloorToInt(p.z / Cell);
+            if (grid.TryGetValue(key, out var l))
+                foreach (int i in l) if (All[i].Kind == HazardKind.Steep && Hits(All[i], p)) return true;
+            foreach (int i in big) if (All[i].Kind == HazardKind.Steep && Hits(All[i], p)) return true;
+            return false;
+        }
+
         bool Hits(Hazard h, Vector3 p)
         {
             if (!h.Area.Contains(p)) return false;

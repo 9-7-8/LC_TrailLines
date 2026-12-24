@@ -21,7 +21,7 @@ namespace TrailLinesMod
     [BepInDependency(LobbyCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.6.7";
+        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.6.8";
         internal const string Description = "Scan to see glowing lines on the ground: outside between the ship, the main entrance, the fire exits, the dropship and you; inside from you to the exits. Each of the 12 lines is Enabled, sold in the terminal store (TRAIL LINES, the default) or Disabled; the host's settings count. Arrows show the way: a single v to the facility, a double v to the ship. Routes avoid quicksand and water.";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, OnScan, OnMonitor, MonitorMainToShip, MonitorFireExits, MonitorFollowed, AvoidQuicksand, AvoidWater, AvoidDeathPits, AvoidMines, AvoidSteep, TwoWayArrows;
@@ -34,6 +34,7 @@ namespace TrailLinesMod
         void Awake()
         {
             Log = Logger;
+            Config.SaveOnConfigSet = false;   // 51 settings: the file is written once below, not once per Bind
             Enabled = Config.Bind("General", "Enabled", true,
                 "Turn Trail Lines on or off completely. The two switches below turn its two places on or off one by one.");
             OnScan = Config.Bind("General", "ShowWhenScanning", true,
@@ -97,6 +98,9 @@ namespace TrailLinesMod
             MaxDetour = Config.Bind("Safety", "MaxDetour", 3f, new ConfigDescription(
                 "The longest detour a line will take to stay safe, as a multiple of the direct route's length. Past that it crosses the hazard the short way.",
                 new AcceptableValueRange<float>(1.2f, 10f)));
+
+            Config.Save();
+            Config.SaveOnConfigSet = true;
 
             live.AddRange(new[] { "General/Enabled", "General/ShowWhenScanning", "General/ShowOnShipMonitor", "Monitor/MainEntranceToShip", "Monitor/ShipToFireExits",
                 "Monitor/FollowedToShip", "Look/MainEntranceLineColor", "Look/ShipLineColor",

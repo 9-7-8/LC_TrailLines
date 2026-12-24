@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.8
+- Lighter on the game, with the same lines. A very steep stretch that a line can't get around is now marked once; before, it was marked again on every pass and every 2 seconds for the ship's monitor, so routes got slower the longer a landing went on, and each pass was spent on the same stretch instead of the next hazard.
+- The ship's monitor no longer works out the followed player's line again every 2 seconds while they stand still (within 1 m), and no longer builds a piece of text every frame to see whether a setting changed.
+- Starts a little faster with Store Sections installed (its section is found without searching every loaded mod), and the settings file is written once at start-up instead of 51 times.
+- Scans make less garbage for the game to clean up (the check for markers inside something solid, and the colour settings, read once per scan).
+
 ## 0.6.7
 - Fixed: on Experimentation, a player standing at certain spots outside could get a wrong main entrance line: a 2 m stub ending in the open, or a 35 m straight dotted line through the air. The spot sometimes lands on a sliver of the walking map a couple of metres across, 1 to 2 m from the main ground, and the line started on that sliver. Now, when the start's walking map doesn't get near the destination, the line starts from a point up to 8 m away that is joined better, after a short dotted bit.
 

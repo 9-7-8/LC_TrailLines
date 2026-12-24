@@ -134,10 +134,11 @@ namespace TrailLinesMod
             Unlockables.RegisterUnlockable(oldItem, StoreType.ShipUpgrade, b1, b2, info, 0);
             var reg = Unlockables.registeredUnlockables.FirstOrDefault(r => r.unlockable == oldItem);
             if (reg != null) reg.disabled = true;
-            if (!Chainloader.PluginInfos.ContainsKey(SectionsGuid)) return;
+            if (!Chainloader.PluginInfos.TryGetValue(SectionsGuid, out var sections) || sections.Instance == null) return;
             try
             {
-                var api = AccessTools.TypeByName("StoreSectionsMod.Api");
+                // from Store Sections' own assembly (it loads first: a soft dependency), not AccessTools.TypeByName's walk over every loaded type
+                var api = sections.Instance.GetType().Assembly.GetType("StoreSectionsMod.Api");
                 var add = AccessTools.Method(api, "AddSection", new[] { typeof(string), typeof(string), typeof(int) });
                 var set = AccessTools.Method(api, "SetSection", new[] { typeof(string), typeof(string) });
                 if (add == null || set == null) { Plugin.Log.LogInfo("Store Sections is older than 0.2.0: the lines stay in its usual sections"); return; }

@@ -19,6 +19,7 @@ namespace TrailLinesMod
     {
         const float LiftOnMap = 1.25f;      // as the game lifts its radar line
         const float FollowEvery = 2f;
+        const float StoodStill = 1f;         // the followed player moved less than this: their line is kept as it is
         const float Wider = 1.6f;            // a little wider than the game's line, to read on a small screen
         const float Bright = 2.5f;           // the radar screen is dim: lift the colour (HDR) so red and blue read like the game's line
         const float ArrowWidth = 0.075f;     // arrow width as a share of the radar camera's orthographic size (1.5 m at the game's ~20)
@@ -46,7 +47,8 @@ namespace TrailLinesMod
         static readonly List<Vector3> vDoor = new List<Vector3>(), vShip = new List<Vector3>();
         static readonly List<int> tDoor = new List<int>(), tShip = new List<int>();
         float arrowsFor;
-        string settingsSeen;
+        (bool, bool, bool, bool, bool, bool, string, string, string, bool) settingsSeen;
+        Vector3? followedFrom;   // where the followed line drawn now starts
 
         internal int LineCount { get { int n = 0; foreach (var l in lines.Values) if (l != null && l.enabled) n++; return n; } }
         internal IEnumerable<KeyValuePair<string, LineRenderer>> Lines => lines;
@@ -89,7 +91,9 @@ namespace TrailLinesMod
             bool mainShip = Plugin.MonitorMainToShip.Value && (Shop.Has(Route.MainToShip, false) || Shop.Has(Route.ShipToMain, false));
             bool fireShip = Plugin.MonitorFireExits.Value && (Shop.Has(Route.ShipToFire, false) || Shop.Has(Route.FireToShip, false));
             bool followed = Plugin.MonitorFollowed.Value && Shop.Has(Route.PlayerToShip, false);
-            string settings = $"{mainShip}{fireShip}{followed}{Plugin.MonitorMainToShip.Value}{Plugin.MonitorFireExits.Value}{Plugin.MonitorFollowed.Value}{Plugin.MainColor.Value}{Plugin.ShipColor.Value}{Plugin.FireColor.Value}{Plugin.TwoWayArrows.Value}";
+            // a tuple, compared value by value: nothing is built each frame (0.6.7 made a string of these every frame)
+            var settings = (mainShip, fireShip, followed, Plugin.MonitorMainToShip.Value, Plugin.MonitorFireExits.Value, Plugin.MonitorFollowed.Value,
+                Plugin.MainColor.Value, Plugin.ShipColor.Value, Plugin.FireColor.Value, Plugin.TwoWayArrows.Value);
             if (now != landing || settings != settingsSeen)
             {
                 ClearAll();
@@ -112,17 +116,23 @@ namespace TrailLinesMod
                 followAt = Time.time + FollowEvery;
                 var from = FollowedOutside(screen, sor);
                 var ship = Doors.ShipDoor();
-                if (from != null && ship != null && (ship.Value - from.Value).magnitude > 12f)
+                if (from == null || ship == null || (ship.Value - from.Value).magnitude <= 12f) HideFollowed();
+                else if (followedFrom == null || (from.Value - followedFrom.Value).sqrMagnitude > StoodStill * StoodStill)
+                {
+                    // someone standing still keeps the line they have: the same route isn't worked out again every 2 s
+                    followedFrom = from;
                     jobs.Add(new Job { From = from.Value, To = ship.Value, Kind = DoorKind.Ship, Key = "followed", Ship = 1 });
-                else Hide("followed");
+                }
             }
-            else if (!followed) Hide("followed");
+            else if (!followed) HideFollowed();
 
             if (jobs.Count > 0)   // one route a frame, so the monitor never stalls the game
             {
                 var j = jobs[0]; jobs.RemoveAt(0);
                 var r = Router.Route(j.From, j.To, hazards, Plugin.MaxDetour.Value);
-                if (r != null && r.Corners.Count > 1) Draw(j.Key, r.Corners, j); else Hide(j.Key);
+                if (r != null && r.Corners.Count > 1) Draw(j.Key, r.Corners, j);
+                else if (j.Key == "followed") HideFollowed();   // and tried again at the next turn
+                else Hide(j.Key);
             }
 
             // the arrows follow the radar's zoom (vanilla never changes it; a mod might)
@@ -306,6 +316,8 @@ namespace TrailLinesMod
             return mats[kind] = m;
         }
 
+        void HideFollowed() { Hide("followed"); followedFrom = null; }
+
         void Hide(string key)
         {
             if (lines.TryGetValue(key, out var lr) && lr != null) lr.enabled = false;
@@ -330,7 +342,7 @@ namespace TrailLinesMod
             arrowMats.Clear();
             arrowsFor = 0f;
             jobs.Clear();
-            landing = int.MinValue; settingsSeen = null; hazards = null;
+            landing = int.MinValue; settingsSeen = default; followedFrom = null; hazards = null;
         }
     }
 }
