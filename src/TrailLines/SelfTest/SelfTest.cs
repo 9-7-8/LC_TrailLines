@@ -146,9 +146,8 @@ namespace TrailLinesMod
                 var raw = new NavMeshPath();
                 var mainAt = outside.Where(d => d.Kind == DoorKind.Main).Select(d => (Vector3?)d.Position).FirstOrDefault();
                 bool FarFromBoth(Vector3 v) => (ship == null || (v - ship.Value).magnitude > 25f) && (mainAt == null || (v - mainAt.Value).magnitude > 25f);
-                Vector3 worst = starts.Skip(1).FirstOrDefault(FarFromBoth);
-                if (worst == Vector3.zero) worst = starts.Count > 1 ? starts[1] : p.transform.position;
-                float worstGain = -1f;
+                var cands = new List<(Vector3 at, float gain)>();   // 0.6.5: picked after the sweep, see Standing
+                Vector3 worst = p.transform.position; float worstGain = -1f;
                 foreach (var s in starts)
                     foreach (var (name, t) in targets)
                     {
@@ -178,7 +177,7 @@ namespace TrailLinesMod
                         // 0.6.4: the outside checks expect you to the ship, which is left out within 20 m of the ship (and near the
                         // main entrance): only spots more than 25 m from both are picked. On Vow 0.6.3's changed ground (the steep
                         // stretches it finds) moved the pick, and the spot it took had no you-to-the-ship line.
-                        if (name == "main" && s != starts[0] && Dry(s, hz) && FarFromBoth(s) && ph - r.HazardMeters > worstGain) { worstGain = ph - r.HazardMeters; worst = s; }
+                        if (name == "main" && s != starts[0] && Dry(s, hz)) cands.Add((s, ph - r.HazardMeters));
                         Plugin.Log.LogInfo($"TL route {name} from ({s.x:F0},{s.z:F0}): plain {pl:F0} m / {ph:F1} m in hazards -> line {r.Length:F0} m / {r.HazardMeters:F1} m, " +
                             $"{r.Detours} detours, {r.Unavoidable} unavoidable, {r.PathQueries} queries, {r.Ms:F1} ms" +
                             (r.Partial ? $", partial: finished {r.Finish}, {r.GapMeters:F1} m straight, ends {(r.Corners[r.Corners.Count - 1] - t).magnitude:F1} m from the target ({r.Why})" : ""));
@@ -220,10 +219,28 @@ namespace TrailLinesMod
                     $"main {hm} (green), ship {hs} (blue), fire {hf} (red)");
 
                 // 2. outside, where the plain path meets the most hazard: you to the ship + main entrance to the ship
+                // 0.6.5: the spot must be somewhere to stand. On Vow 0.6.4 took an AI node at y -1.0 over the ravine and the
+                // player fell 37 m. Tried in order of hazard saved (then the other sweep starts): more than 25 m from the
+                // ship and the main entrance, on the walking map within 2 m, a whole path from the ship, ground within 1 m
+                // under it, not on the collapsing bridge (BridgeTrigger), and dry.
+                var tried = new List<string>();
+                bool picked = false;
+                foreach (var (at, gain) in cands.OrderByDescending(c => c.gain).Concat(starts.Skip(1).Select(v => (v, -1f))))
+                {
+                    if (!FarFromBoth(at)) continue;
+                    if (!Standing(at, ship, hz, out var stand, out var why)) { if (tried.Count < 6) tried.Add($"({at.x:F0},{at.y:F0},{at.z:F0}) {why}"); continue; }
+                    worst = stand; worstGain = gain; picked = true; break;
+                }
+                Fact("test_spot_rejected", tried.Count == 0 ? "none" : string.Join("; ", tried));
+                Check("test_spot_found", picked, picked ? "a spot to stand on, 25 m from the ship and the main entrance" : "no sweep start is somewhere to stand 25 m from the ship and the main entrance");
                 Fact("test_spot", $"({worst.x:F1},{worst.y:F1},{worst.z:F1}): {(ship != null ? (worst - ship.Value).magnitude : -1f):F0} m from the ship, {(mainAt != null ? (worst - mainAt.Value).magnitude : -1f):F0} m from the main entrance, {worstGain:F1} m less hazard on its line" + (FarFromBoth(worst) ? "" : " (no spot 25 m from both)"));
                 p.TeleportPlayer(worst);
                 p.isInElevator = false; p.isInHangarShipRoom = false; p.isInsideFactory = false;
                 yield return new WaitForSeconds(life + 0.5f);
+                // 0.6.5: still there? (a fall or a push shows here, not as missing lines later)
+                float drift = (p.transform.position - worst).magnitude;
+                Check("test_spot_stable", drift <= 2f, drift <= 2f ? $"{drift:F1} m from the spot after {life + 0.5f:F1} s"
+                    : $"test spot not stable: the player moved {drift:F1} m, to ({p.transform.position.x:F1},{p.transform.position.y:F1},{p.transform.position.z:F1})");
                 Check("faded", tr.LineCount == 0 && tr.ActiveDots == 0, "nothing left once the show and fade time is over");
                 var mainOut = outside.FirstOrDefault(d => d.Kind == DoorKind.Main);
                 bool nearMain = (mainOut.Position - p.transform.position).magnitude < 20f;
@@ -608,6 +625,28 @@ namespace TrailLinesMod
 
             /// <summary>A spot to stand on for the outside scan: not in a hazard, and head not in water (0.1.1's first March
             /// run teleported into the lake and drowned there).</summary>
+            /// <summary>0.6.5: a place a player can stand at, near v: on the walking map within 2 m, joined to the ship's walking
+            /// map by a whole path, with ground (not the collapsing bridge) within 1 m under it and no hazard on it.</summary>
+            static bool Standing(Vector3 v, Vector3? ship, HazardSet hz, out Vector3 at, out string why)
+            {
+                at = v;
+                if (!NavMesh.SamplePosition(v, out var nh, 2f, NavMesh.AllAreas)) { why = "not on the walking map within 2 m"; return false; }
+                at = nh.position;
+                if (ship != null)
+                {
+                    if (!NavMesh.SamplePosition(ship.Value, out var sh, 6f, NavMesh.AllAreas)) { why = "the ship isn't on the walking map"; return false; }
+                    var path = new NavMeshPath();
+                    if (!NavMesh.CalculatePath(sh.position, at, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) { why = $"no whole path from the ship ({path.status})"; return false; }
+                }
+                int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
+                if (!Physics.Raycast(at + Vector3.up * 0.5f, Vector3.down, out var g, 1.5f, mask, QueryTriggerInteraction.Ignore)) { why = "no ground within 1 m under it"; return false; }
+                foreach (var b in UnityEngine.Object.FindObjectsOfType<BridgeTrigger>())
+                    if (b != null && b.transform.parent != null && g.collider.transform.IsChildOf(b.transform.parent)) { why = "on the collapsing bridge"; return false; }
+                if (!Dry(at, hz)) { why = "in a hazard"; return false; }
+                why = null;
+                return true;
+            }
+
             static bool Dry(Vector3 v, HazardSet hz)
             {
                 if (hz.HitAt(v) >= 0) return false;

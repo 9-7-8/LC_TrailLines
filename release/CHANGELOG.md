@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.5
+- No change to the lines drawn. On Vow, 0.6.4's test stood the player on an AI node over the ravine (y -1.0), and they fell 37 m. Now the test's outside spot has to be somewhere to stand: on the walking map within 2 m, with a whole path from the ship, ground within 1 m below, not on the collapsing bridge, and out of hazards. Nodes that fail are logged with the reason (`test_spot_rejected`). After the teleport, `test_spot_stable` fails with "test spot not stable" if the player has moved more than 2 m. Test only.
+
 ## 0.6.4
 - No change to the lines drawn. The game test picks its outside spot more than 25 m from both the ship and the main entrance. Near the ship, "you to the ship" and "you to the main entrance" are left out on purpose, and the followed player's monitor line goes while they're in the ship room. On Vow, 0.6.3's better ground search shifted which spot the test picked, most likely to one by the ship. The test now logs the spot (`test_spot`), where you stand and which lines a scan left out and why (`you_now`, and in `outside_lines`). Trail Lines keeps that list for the test. Test only otherwise.
 
