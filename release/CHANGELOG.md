@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.4
+- No change to the lines drawn. The game test picks its outside spot more than 25 m from both the ship and the main entrance. Near the ship, "you to the ship" and "you to the main entrance" are left out on purpose, and the followed player's monitor line goes while they're in the ship room. On Vow, 0.6.3's better ground search shifted which spot the test picked, most likely to one by the ship. The test now logs the spot (`test_spot`), where you stand and which lines a scan left out and why (`you_now`, and in `outside_lines`). Trail Lines keeps that list for the test. Test only otherwise.
+
 ## 0.6.3
 - Fixed: markers hanging in the air where a line goes straight down into a dip and up the other side (Vow's ravine): the straight bit between the two rims ran more than 6 m over the ground, out of reach of the marker's ground search. They now sit on the ground under the line.
 - Fixed: on Vow the dropship lines still drew nothing after 0.6.2. The landing spot was on the walking map, but most likely on a piece not joined to the ship's. The line now leads to the nearest spot by the landing spot (up to 15 m) that the ship's walking map reaches, or to where it gets closest.

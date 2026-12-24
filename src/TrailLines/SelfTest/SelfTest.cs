@@ -144,7 +144,11 @@ namespace TrailLinesMod
                 var finishes = new Dictionary<string, int>(); int shortOnes = 0; float gapMax = 0f;
                 var perKind = new Dictionary<HazardKind, float>();
                 var raw = new NavMeshPath();
-                Vector3 worst = starts.Count > 1 ? starts[1] : p.transform.position; float worstGain = -1f;
+                var mainAt = outside.Where(d => d.Kind == DoorKind.Main).Select(d => (Vector3?)d.Position).FirstOrDefault();
+                bool FarFromBoth(Vector3 v) => (ship == null || (v - ship.Value).magnitude > 25f) && (mainAt == null || (v - mainAt.Value).magnitude > 25f);
+                Vector3 worst = starts.Skip(1).FirstOrDefault(FarFromBoth);
+                if (worst == Vector3.zero) worst = starts.Count > 1 ? starts[1] : p.transform.position;
+                float worstGain = -1f;
                 foreach (var s in starts)
                     foreach (var (name, t) in targets)
                     {
@@ -171,7 +175,10 @@ namespace TrailLinesMod
                         plainHaz += ph; routeHaz += r.HazardMeters; plainLen += pl; routeLen += r.Length;
                         maxMs = Math.Max(maxMs, r.Ms); sumMs += r.Ms;
                         if (r.HazardMeters > ph + 0.5f) worse++;
-                        if (name == "main" && s != starts[0] && Dry(s, hz) && ph - r.HazardMeters > worstGain) { worstGain = ph - r.HazardMeters; worst = s; }
+                        // 0.6.4: the outside checks expect you to the ship, which is left out within 20 m of the ship (and near the
+                        // main entrance): only spots more than 25 m from both are picked. On Vow 0.6.3's changed ground (the steep
+                        // stretches it finds) moved the pick, and the spot it took had no you-to-the-ship line.
+                        if (name == "main" && s != starts[0] && Dry(s, hz) && FarFromBoth(s) && ph - r.HazardMeters > worstGain) { worstGain = ph - r.HazardMeters; worst = s; }
                         Plugin.Log.LogInfo($"TL route {name} from ({s.x:F0},{s.z:F0}): plain {pl:F0} m / {ph:F1} m in hazards -> line {r.Length:F0} m / {r.HazardMeters:F1} m, " +
                             $"{r.Detours} detours, {r.Unavoidable} unavoidable, {r.PathQueries} queries, {r.Ms:F1} ms" +
                             (r.Partial ? $", partial: finished {r.Finish}, {r.GapMeters:F1} m straight, ends {(r.Corners[r.Corners.Count - 1] - t).magnitude:F1} m from the target ({r.Why})" : ""));
@@ -213,6 +220,7 @@ namespace TrailLinesMod
                     $"main {hm} (green), ship {hs} (blue), fire {hf} (red)");
 
                 // 2. outside, where the plain path meets the most hazard: you to the ship + main entrance to the ship
+                Fact("test_spot", $"({worst.x:F1},{worst.y:F1},{worst.z:F1}): {(ship != null ? (worst - ship.Value).magnitude : -1f):F0} m from the ship, {(mainAt != null ? (worst - mainAt.Value).magnitude : -1f):F0} m from the main entrance, {worstGain:F1} m less hazard on its line" + (FarFromBoth(worst) ? "" : " (no spot 25 m from both)"));
                 p.TeleportPlayer(worst);
                 p.isInElevator = false; p.isInHangarShipRoom = false; p.isInsideFactory = false;
                 yield return new WaitForSeconds(life + 0.5f);
@@ -221,7 +229,8 @@ namespace TrailLinesMod
                 bool nearMain = (mainOut.Position - p.transform.position).magnitude < 20f;
                 yield return Scan();
                 var toShip = tr.LastRoutes.FirstOrDefault(x => x.name == "you to the ship").route;
-                Check("outside_lines", nearMain ? tr.LineCount == 1 : tr.LineCount == 2 && toShip != null, $"{tr.LineCount} lines{(nearMain ? " (at the main entrance)" : "")}: {Names(tr)}");
+                Fact("you_now", $"({p.transform.position.x:F1},{p.transform.position.y:F1},{p.transform.position.z:F1}), {(ship != null ? (p.transform.position - ship.Value).magnitude : -1f):F0} m from the ship, in the ship room {p.isInHangarShipRoom}; left out: {(tr.LeftOut.Count == 0 ? "nothing" : string.Join("; ", tr.LeftOut))}");
+                Check("outside_lines", nearMain ? tr.LineCount == 1 : tr.LineCount == 2 && toShip != null, $"{tr.LineCount} lines{(nearMain ? " (at the main entrance)" : "")}: {Names(tr)}; left out: {(tr.LeftOut.Count == 0 ? "nothing" : string.Join("; ", tr.LeftOut))}");
                 if (toShip != null) { Face(p, toShip.Corners); yield return new WaitForSeconds(0.4f); }
                 Check("dots_drawn", tr.ActiveDots > 20, $"{tr.ActiveDots} dots lit");
                 var mainShip = tr.LastRoutes.FirstOrDefault(x => x.name == "main entrance to the ship").route;

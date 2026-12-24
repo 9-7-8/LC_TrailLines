@@ -40,6 +40,8 @@ namespace TrailLinesMod
         internal int ActiveDots { get { int n = 0; foreach (var l in lines) foreach (var d in l.Dots) if (d.gameObject.activeSelf) n++; return n; } }
         internal int LineCount => lines.Count;
         internal readonly List<(string name, Router.Result route)> LastRoutes = new List<(string, Router.Result)>();
+        /// <summary>0.6.4: the lines the last scan left out and why (for the game test).</summary>
+        internal readonly List<string> LeftOut = new List<string>();
         internal HazardSet LastHazards => hazards;
         internal Material MaterialFor(DoorKind k) => k == DoorKind.Main ? mainMat : k == DoorKind.Ship ? shipMat : k == DoorKind.Dropship ? dropMat : fireMat;
 
@@ -84,6 +86,7 @@ namespace TrailLinesMod
                         (r.Partial ? $"; the walking map doesn't reach: finished {r.Finish}, {r.GapMeters:F1} m straight ({r.Why})" : ""));
                 }
                 if (r != null && r.Corners.Count > 1) done.Add((j, r));
+                else LeftOut.Add($"{j.Name}: no route ({(r == null ? Router.LastFail ?? "cached" : "one point")})");
                 if (jobs.Count == 0) Show();
             }
             if (lines.Count > 0) Animate(p);
@@ -91,7 +94,7 @@ namespace TrailLinesMod
 
         void OnScan(PlayerControllerB p, StartOfRound sor)
         {
-            jobs.Clear(); done.Clear();
+            jobs.Clear(); done.Clear(); LeftOut.Clear();
             hazards = null;   // gathered again for this scan (mines go off, the ship leaves)
             if (p.isPlayerDead || !p.isPlayerControlled || sor.inShipPhase || !sor.shipHasLanded) return;
             Vector3 you = p.transform.position;
@@ -128,6 +131,8 @@ namespace TrailLinesMod
             }
             if (H(Route.PlayerToShip) && ship != null && !atShip && !(atMain && mainLine))
                 AddTo(you, ship.Value, DoorKind.Ship, null, "you to the ship");
+            else if (H(Route.PlayerToShip))
+                LeftOut.Add("you to the ship: " + (ship == null ? "no ship" : atShip ? $"at the ship ({(ship.Value - you).magnitude:F0} m)" : "at the main entrance, with its line drawn"));
             if (H(Route.PlayerToMain) && mainOut != null && !atMain && !(atShip && mainLine))
                 Add(you, mainOut.Value, null, "you to the main entrance");
             if (H(Route.PlayerToFire))
