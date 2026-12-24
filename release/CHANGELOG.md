@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2
+- Fixed: the dropship lines could draw nothing on moons where the dropship lands away from the walking map (Vow). The landing spot is now moved onto the walking map nearest to it, up to 20 m away.
+- The game test says how far the landing spot was from the walking map, and its ground check lists floating, buried and no-floor markers by what they are over or under, with the worst spots in the log. Test only otherwise.
+
 ## 0.6.1
 - The ship's monitor draws the followed player's line again straight after a line is bought or a setting changes (it came back up to 2 seconds later).
 - The game test's monitor checks switch on Ship -> Fire exits (outside) before counting a monitor line per fire exit: since 0.5.0 a fire exit's monitor line needs an outside fire exit line, and the test's start lines leave them off. The store check waits for the monitor to redraw after the lines' settings change. Test only otherwise; the lines are drawn as in 0.6.0.

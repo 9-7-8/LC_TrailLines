@@ -187,8 +187,10 @@ namespace TrailLinesMod
                     $"{gt.Floating} floating, {gt.Buried} buried, {gt.Nothing} with no floor within 3 m; {gt.Covered} on a floor under something (0.4.1's check counted those as off); " +
                     $"{gt.GapDots} more on straight bits off the walking map, not counted; {gt.Moved} moved off a walking-map spot inside something solid, {gt.Skipped} left out (no spot near them outside it)");
                 foreach (var w in gt.Worst.OrderByDescending(x => x.off))
-                    Plugin.Log.LogDebug($"TL ground worst: {w.off:F2} m off at ({w.at.x:F1},{w.at.y:F1},{w.at.z:F1}) on {w.line}{(w.lines > 1 ? $" and {w.lines - 1} more lines" : "")}, moved {w.shift:F1} m sideways from the line: {w.what}");
-                Check("on_the_ground", gt.NewOff <= gt.OldOff && gt.NewOff <= Math.Max(2, gt.N / 100), $"{gt.NewOff} of {gt.N} markers off the ground (0.3.1: {gt.OldOff})");
+                    Plugin.Log.LogInfo($"TL ground worst: {w.off:F2} m off at ({w.at.x:F1},{w.at.y:F1},{w.at.z:F1}) on {w.line}{(w.lines > 1 ? $" and {w.lines - 1} more lines" : "")}, moved {w.shift:F1} m sideways from the line: {w.what}");
+                Check("on_the_ground", gt.NewOff <= gt.OldOff && gt.NewOff <= Math.Max(2, gt.N / 100), $"{gt.NewOff} of {gt.N} markers off the ground (0.3.1: {gt.OldOff}): " +
+                    $"{gt.Floating} floating, {gt.Buried} buried, {gt.Nothing} with no floor within 3 m; most: " +
+                    string.Join(", ", gt.OffBy.OrderByDescending(kv => kv.Value).Take(6).Select(kv => $"{kv.Key} {kv.Value}")));
                 Check("routes_found", routes > 0, $"{routes} routes");
                 Check("routes_reach", shortOnes == 0, $"{shortOnes} routes stop where the walking map ends, short of their door or the ship");
                 Check("never_worse", worse == 0, $"{worse} lines nearer hazards than the plain path");
@@ -303,7 +305,7 @@ namespace TrailLinesMod
 
                 // 2c. 0.6.0: the dropship's landing spot (on moons that have one): ship <-> dropship both ways, and you to it
                 var dropSpot = Doors.DropshipSpot();
-                Fact("dropship_spot", dropSpot == null ? "none on this moon" : dropSpot.Value.ToString("F1"));
+                Fact("dropship_spot", dropSpot == null ? "none on this moon" : $"{dropSpot.Value:F1}, {Doors.DropshipSnap}");
                 Line(Route.ShipToDropship, false, LineAccess.Enabled); Line(Route.DropshipToShip, false, LineAccess.Enabled); Line(Route.PlayerToDropship, false, LineAccess.Enabled);
                 yield return Scan();
                 bool dropOk = dropSpot == null ? !tr.LastRoutes.Any(x => x.name.Contains("dropship"))
@@ -488,6 +490,8 @@ namespace TrailLinesMod
             {
                 public int N, OldOff, NewOff, Covered, Floating, Buried, Nothing, GapDots, Moved, Skipped;
                 public float OldMax, NewMax;
+                /// <summary>0.6.2: markers off the ground by what they are over or under ("over Terrain", "buried under Rock (3)"), for the check's line.</summary>
+                public readonly Dictionary<string, int> OffBy = new Dictionary<string, int>();
                 /// <summary>0.4.4: one entry per spot (within 0.5 m), with how many lines have a marker there.</summary>
                 public readonly List<(float off, string line, Vector3 at, float shift, string what, int lines)> Worst = new List<(float, string, Vector3, float, string, int)>();
                 public void AddWorst(float off, string line, Vector3 at, float shift, string what)
@@ -527,6 +531,8 @@ namespace TrailLinesMod
                             if (kind == 1) t.Floating++; else if (kind == 2) t.Buried++; else t.Nothing++;
                             var shift = new Vector2(g.x - pos.x, g.z - pos.z).magnitude;
                             t.AddWorst(en, line, g, shift, what);
+                            string by = System.Text.RegularExpressions.Regex.Replace(what, @" \(\d+\)", "");
+                            t.OffBy.TryGetValue(by, out var nb); t.OffBy[by] = nb + 1;
                         }
                         t.OldMax = Mathf.Max(t.OldMax, eo); t.NewMax = Mathf.Max(t.NewMax, en);
                     }

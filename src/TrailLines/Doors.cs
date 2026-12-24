@@ -70,6 +70,8 @@ namespace TrailLinesMod
         }
 
         static ItemDropship dropship;
+        /// <summary>0.6.2: how far the landing spot is from the walking map (for the game test).</summary>
+        internal static string DropshipSnap = "";
         /// <summary>Where the dropship lands, on the ground, or null on a moon without one (0.6.0). ItemDropship sits on the
         /// animated "ItemShip", which flies in and out; its parent ("ItemShipAnimContainer", read from Experimentation's level
         /// file) stays at the landing spot, so that is used whether the dropship has landed or not. Without a parent, only a
@@ -89,6 +91,17 @@ namespace TrailLinesMod
             foreach (var h in Physics.RaycastAll(at + Vector3.up * 3f, Vector3.down, 60f, mask, QueryTriggerInteraction.Ignore))
                 if (!h.transform.IsChildOf(dropship.transform) && h.point.y > best) best = h.point.y;
             if (best > float.MinValue) at.y = best;
+            // 0.6.2: onto the walking map. On Vow no line was drawn: the routes snap their ends to it within 6 m, and
+            // the landing spot was further away from it (the landed dropship carves its own NavMesh obstacle into it too).
+            // Looked for in wider circles, up to 20 m.
+            DropshipSnap = "not on the walking map within 20 m";
+            foreach (float r in new[] { 2f, 6f, 12f, 20f })
+                if (UnityEngine.AI.NavMesh.SamplePosition(at, out var nh, r, UnityEngine.AI.NavMesh.AllAreas))
+                {
+                    DropshipSnap = $"walking map {(nh.position - at).magnitude:F1} m from the landing spot";
+                    at = nh.position;
+                    break;
+                }
             return at;
         }
 
