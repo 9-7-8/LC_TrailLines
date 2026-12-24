@@ -228,6 +228,9 @@ namespace TrailLinesMod
                 yield return new WaitForSeconds(life);
 
                 // 2a. the ship's monitor (0.2.0): main entrance to the ship, the ship to each fire exit, and the followed player (us) to the ship
+                // 0.6.1: since 0.5.0 a fire exit's monitor line goes with an outside Ship -> Fire exits or Fire exits -> Ship line
+                // the crew has; the test's start lines leave both off, so Ship -> Fire exits is switched on for the monitor checks
+                Line(Route.ShipToFire, false, LineAccess.Enabled);
                 var screen = sor.mapScreen;
                 Fact("monitor_target", screen.targetedPlayer == p ? "us" : screen.targetedPlayer?.playerUsername ?? "a radar booster");
                 if (screen.targetedPlayer != p) { screen.SwitchRadarTargetAndSync((int)p.playerClientId); yield return new WaitForSeconds(1f); }
@@ -271,6 +274,7 @@ namespace TrailLinesMod
                     && Shop.Typed("player to drop ship")?.route == Route.PlayerToDropship && Shop.Typed("dropship -> ship")?.route == Route.DropshipToShip
                     && Shop.Get(Route.ShipToMain, true) == null && Shop.All.Count == 12 && Shop.Typed("moons") == null,
                     $"typed names: {typed}");
+                yield return new WaitForSeconds(2.5f);   // 0.6.1: the monitor redraws its lines after a line's setting changes
                 yield return Scan();
                 Check("store_not_bought", listed && !tr.LastRoutes.Any(x => x.name.Contains("main entrance")) && mon.LineCount == wantMon - 1,
                     $"not bought: for sale {listed}, {tr.LineCount} scan lines ({Names(tr)}), {mon.LineCount} monitor lines; store page: {page.Replace("\n", " | ")}");
@@ -283,6 +287,7 @@ namespace TrailLinesMod
                     $"Ship -> Main entrance bought: {Names(tr)}, {mon.LineCount} monitor lines");
                 Shop.SetBought(sm, false);
                 Line(Route.ShipToMain, false, LineAccess.Disabled); Line(Route.MainToShip, false, LineAccess.Enabled);
+                Line(Route.ShipToFire, false, LineAccess.Disabled);
                 yield return new WaitForSeconds(life);
 
                 // 2b. every outdoor line switched on, for all three colours in one picture

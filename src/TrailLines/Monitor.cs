@@ -94,6 +94,7 @@ namespace TrailLinesMod
             {
                 ClearAll();
                 landing = now; settingsSeen = settings;
+                followAt = 0f;   // 0.6.1: the followed player's line comes back at once, not up to 2 s later
                 hazards = HazardSet.Collect(Plugin.HazardMargin.Value);
                 var ship = Doors.ShipDoor();
                 if (ship != null)

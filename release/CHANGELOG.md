@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+- The ship's monitor draws the followed player's line again straight after a line is bought or a setting changes (it came back up to 2 seconds later).
+- The game test's monitor checks switch on Ship -> Fire exits (outside) before counting a monitor line per fire exit: since 0.5.0 a fire exit's monitor line needs an outside fire exit line, and the test's start lines leave them off. The store check waits for the monitor to redraw after the lines' settings change. Test only otherwise; the lines are drawn as in 0.6.0.
+
 ## 0.6.0
 - Inside lines cleaned up: inside the facility a scan now draws only **Player -> Main entrance** and **Player -> Fire exits**. The inside Ship -> Main entrance, Main entrance -> Ship, Ship -> Fire exits, Fire exits -> Ship and Player -> Ship lines are gone (settings, prices and store items); their old keys are dropped from the settings file. The outside lines are unchanged.
 - New outside lines to the **dropship**: Player -> Dropship ($150), Ship -> Dropship ($50) and Dropship -> Ship ($70), each Enabled / Store / Disabled with a price, like the others. They lead to where the dropship lands, whether it has landed yet or not, on moons that have one (nothing on the others). Amber (`Look/DropshipLineColor`). Typed at the terminal as `player to dropship`, `ship to drop ship`, and so on.
