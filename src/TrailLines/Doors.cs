@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace TrailLinesMod
 {
-    internal enum DoorKind { Main, Fire, Ship }
+    internal enum DoorKind { Main, Fire, Ship, Dropship }
 
     internal struct Spot
     {
@@ -67,6 +67,29 @@ namespace TrailLinesMod
             if (sor == null) return null;
             var t = sor.shipDoorNode != null ? sor.shipDoorNode : sor.outsideShipSpawnPosition;
             return t != null ? t.position : (Vector3?)null;
+        }
+
+        static ItemDropship dropship;
+        /// <summary>Where the dropship lands, on the ground, or null on a moon without one (0.6.0). ItemDropship sits on the
+        /// animated "ItemShip", which flies in and out; its parent ("ItemShipAnimContainer", read from Experimentation's level
+        /// file) stays at the landing spot, so that is used whether the dropship has landed or not. Without a parent, only a
+        /// landed dropship's own place counts.</summary>
+        internal static Vector3? DropshipSpot()
+        {
+            if (dropship == null) dropship = Object.FindObjectOfType<ItemDropship>();
+            if (dropship == null) return null;
+            Vector3 at;
+            if (dropship.transform.parent != null) at = dropship.transform.parent.position;
+            else if (dropship.shipLanded) at = dropship.transform.position;
+            else return null;
+            var sor = StartOfRound.Instance;
+            int mask = sor != null ? sor.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
+            // the first ground under it, skipping the dropship's own colliders (hit first while it has landed)
+            float best = float.MinValue;
+            foreach (var h in Physics.RaycastAll(at + Vector3.up * 3f, Vector3.down, 60f, mask, QueryTriggerInteraction.Ignore))
+                if (!h.transform.IsChildOf(dropship.transform) && h.point.y > best) best = h.point.y;
+            if (best > float.MinValue) at.y = best;
+            return at;
         }
 
         static MineshaftElevatorController elevator;

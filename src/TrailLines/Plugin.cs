@@ -6,9 +6,9 @@ using UnityEngine;
 
 namespace TrailLinesMod
 {
-    /// <summary>Trail Lines: scan, and glowing lines along the ground show the way: between the ship, the main entrance, the
-    /// fire exits and you, outside and inside the facility. Each of the 14 lines (7 routes, outside and inside) is Enabled,
-    /// sold in the terminal store (the default) or Disabled (0.5.0). They stay a couple of seconds, then fade. Outdoor routes
+    /// <summary>Trail Lines: scan, and glowing lines along the ground show the way: outside between the ship, the main
+    /// entrance, the fire exits, the dropship and you; inside the facility from you to the main entrance and the fire exits.
+    /// Each of the 12 lines (10 outside, 2 inside, 0.6.0) is Enabled, sold in the terminal store (the default) or Disabled. They stay a couple of seconds, then fade. Outdoor routes
     /// go around quicksand, deep water, death pits and mines. Everything is drawn on your own screen; everyone in the lobby
     /// needs the mod.</summary>
     /// <summary>What a line is drawn with (0.4.0, her ask 2026-12-12: v shapes instead of dots, inside and outside separately).</summary>
@@ -21,11 +21,11 @@ namespace TrailLinesMod
     [BepInDependency(LobbyCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.5.0";
-        internal const string Description = "Scan to see glowing lines on the ground between the ship, the main entrance, the fire exits and you, outside and inside the facility. Each of the 14 lines is Enabled, sold in the terminal store (TRAIL LINES, the default) or Disabled; the host's settings count. Arrows show the way: a single v to the facility, a double v to the ship. Routes avoid quicksand and water.";
+        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.6.0";
+        internal const string Description = "Scan to see glowing lines on the ground: outside between the ship, the main entrance, the fire exits, the dropship and you; inside from you to the exits. Each of the 12 lines is Enabled, sold in the terminal store (TRAIL LINES, the default) or Disabled; the host's settings count. Arrows show the way: a single v to the facility, a double v to the ship. Routes avoid quicksand and water.";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, OnScan, OnMonitor, MonitorMainToShip, MonitorFireExits, MonitorFollowed, AvoidQuicksand, AvoidWater, AvoidDeathPits, AvoidMines, AvoidSteep, TwoWayArrows;
-        internal static ConfigEntry<string> MainColor, ShipColor, FireColor;
+        internal static ConfigEntry<string> MainColor, ShipColor, FireColor, DropshipColor;
         internal static ConfigEntry<MarkerShape> InsideMarkers, OutsideMarkers;
         internal static ConfigEntry<float> ShowSeconds, FadeSeconds, DotSize, ArrowSize, DotSpacing, Glow, HazardMargin, MaxDetour, SteepAngle;
 
@@ -37,15 +37,15 @@ namespace TrailLinesMod
             Enabled = Config.Bind("General", "Enabled", true,
                 "Turn Trail Lines on or off completely. The two switches below turn its two places on or off one by one.");
             OnScan = Config.Bind("General", "ShowWhenScanning", true,
-                "When you scan (the scan button), the lines switched on under [Lines] glow on the ground for a few seconds. Off: scanning shows no lines (the ship's monitor still can).");
+                "When you scan (the scan button), the lines the crew has (Enabled, or bought in the store: [Outside lines] and [Inside lines]) glow on the ground for a few seconds. Off: scanning shows no lines (the ship's monitor still can).");
             OnMonitor = Config.Bind("General", "ShowOnShipMonitor", true,
-                "While the ship is landed, the radar map on the ship's monitor shows the lines switched on under [Monitor], so whoever stays on the ship can guide people. Off: nothing on the monitor (scanning still can).");
+                "While the ship is landed, the radar map on the ship's monitor shows the lines switched on under [Monitor] (each only once the crew has that outside line), so whoever stays on the ship can guide people. Off: nothing on the monitor (scanning still can).");
             MonitorMainToShip = Config.Bind("Monitor", "MainEntranceToShip", true,
-                "On the ship's monitor: the way from the main entrance to the ship (blue).");
+                "On the ship's monitor: the way between the main entrance and the ship, once the crew has Ship -> Main entrance or Main entrance -> Ship (outside).");
             MonitorFireExits = Config.Bind("Monitor", "ShipToFireExits", true,
-                "On the ship's monitor: the way from the ship to each fire exit (red).");
+                "On the ship's monitor: the way between the ship and each fire exit, once the crew has Ship -> Fire exits or Fire exits -> Ship (outside).");
             MonitorFollowed = Config.Bind("Monitor", "FollowedToShip", true,
-                "On the ship's monitor: while the player (or radar booster) the monitor follows is outside, the way from them to the ship (blue), updated every couple of seconds. Inside the facility the game already draws its own line to the main entrance.");
+                "On the ship's monitor, once the crew has Player -> Ship (outside): while the player (or radar booster) the monitor follows is outside, the way from them to the ship (blue), updated every couple of seconds. Inside the facility the game already draws its own line to the main entrance.");
 
             // 0.5.0: one Enabled / Store / Disabled setting and a price for each line, in [Outside lines] and [Inside lines]
             // (they replace 0.4.x's [Lines] switches and UnlockedBy / StorePrice, whose keys are dropped below)
@@ -58,6 +58,8 @@ namespace TrailLinesMod
                 "Colour of every line to the ship, as an RGB hex value (blue by default).");
             FireColor = Config.Bind("Look", "FireExitLineColor", "FF1A1A",
                 "Colour of every line to a fire exit, as an RGB hex value (red by default).");
+            DropshipColor = Config.Bind("Look", "DropshipLineColor", "FFB000",
+                "Colour of every line to the dropship's landing spot, as an RGB hex value (amber by default).");
             DropOldKeys();
             ShowSeconds = Config.Bind("Look", "ShowSeconds", 3f, new ConfigDescription(
                 "How long the lines stay at full glow after a scan, in seconds, before they fade.", new AcceptableValueRange<float>(0.5f, 20f)));
@@ -68,7 +70,7 @@ namespace TrailLinesMod
             InsideMarkers = Config.Bind("Look", "InsideMarkers", MarkerShape.Arrows,
                 "What the lines inside the facility are made of: Arrows (small v shapes lying on the floor, pointing towards the exit the line leads to) or Dots (the round dots of 0.3.1).");
             OutsideMarkers = Config.Bind("Look", "OutsideMarkers", MarkerShape.Arrows,
-                "What the lines outside are made of: Arrows (small v shapes lying on the ground, pointing towards the facility's entrance: the main entrance or a fire exit; on a line to the ship that doesn't touch an entrance, towards the ship) or Dots.");
+                "What the lines outside are made of: Arrows (small v shapes lying on the ground, pointing the way the line leads: towards the main entrance, a fire exit, the dropship or the ship) or Dots.");
             TwoWayArrows = Config.Bind("Look", "ShipAndFacilityArrows", true,
                 "Arrows that tell the two ways apart, on the ship's monitor and on the scan lines outside. Towards the facility (the main entrance or a fire exit): a single v in that door's colour (green or red). Towards the ship: a double v in the ship's colour (blue). On the monitor they sit along every line, sized for the radar's zoom; a line between the ship and a door gets both kinds, alternating. Off: plain lines on the monitor, and the scan arrows of 0.4.0 (all pointing to the entrance).");
             ArrowSize = Config.Bind("Look", "ArrowSize", 0.3f, new ConfigDescription(
@@ -98,7 +100,7 @@ namespace TrailLinesMod
 
             live.AddRange(new[] { "General/Enabled", "General/ShowWhenScanning", "General/ShowOnShipMonitor", "Monitor/MainEntranceToShip", "Monitor/ShipToFireExits",
                 "Monitor/FollowedToShip", "Look/MainEntranceLineColor", "Look/ShipLineColor",
-                "Look/FireExitLineColor", "Look/ShowSeconds", "Look/FadeSeconds", "Look/InsideMarkers", "Look/OutsideMarkers", "Look/ShipAndFacilityArrows", "Look/ArrowSize", "Look/DotSize",
+                "Look/FireExitLineColor", "Look/DropshipLineColor", "Look/ShowSeconds", "Look/FadeSeconds", "Look/InsideMarkers", "Look/OutsideMarkers", "Look/ShipAndFacilityArrows", "Look/ArrowSize", "Look/DotSize",
                 "Look/DotSpacing", "Look/Glow", "Safety/AvoidQuicksand", "Safety/AvoidWater", "Safety/AvoidDeathPits", "Safety/AvoidMines", "Safety/AvoidSteepSlopes", "Safety/SteepSlopeAngle",
                 "Safety/HazardMargin", "Safety/MaxDetour" });
             LethalConfigSupport.TryRegister(Config, Description, Logger, live.ToArray());
@@ -120,7 +122,10 @@ namespace TrailLinesMod
             Log.LogInfo($"{Name} {Version} loaded{(On ? "" : "; it's turned off in the settings")}");
         }
 
-        /// <summary>0.1.0's [Routes] section and colour keys, and 0.4.x's [Lines], UnlockedBy and StorePrice: dropped from the settings file, so they don't linger there unused.</summary>
+        /// <summary>0.1.0's [Routes] section and colour keys, 0.4.x's [Lines], UnlockedBy and StorePrice, and 0.5.0's inside
+        /// ship lines (Ship / Main entrance / Fire exits / Player -> Ship inside, and their prices): dropped from the settings
+        /// file, so they don't linger there unused. Every key the mod still uses in [Inside lines] / [Outside lines] is bound
+        /// before this runs, so only gone ones are orphans there.</summary>
         void DropOldKeys()
         {
             try
@@ -129,9 +134,9 @@ namespace TrailLinesMod
                 if (orphans == null) return;
                 int n = 0;
                 foreach (var d in new System.Collections.Generic.List<ConfigDefinition>(orphans.Keys))
-                    if (d.Section == "Routes" || d.Section == "Lines" || (d.Section == "General" && (d.Key == "UnlockedBy" || d.Key == "StorePrice"))
+                    if (d.Section == "Routes" || d.Section == "Lines" || d.Section == "Inside lines" || d.Section == "Outside lines" || (d.Section == "General" && (d.Key == "UnlockedBy" || d.Key == "StorePrice"))
                         || (d.Section == "Look" && (d.Key == "MainEntranceColor" || d.Key == "FireExitColor"))) { orphans.Remove(d); n++; }
-                if (n > 0) { Config.Save(); Logger.LogInfo($"Old settings dropped ({n} keys: 0.4.x's [Lines] switches and UnlockedBy / StorePrice are now one Enabled / Store / Disabled setting per line)"); }
+                if (n > 0) { Config.Save(); Logger.LogInfo($"Old settings dropped ({n} keys no longer used: 0.4.x's [Lines] switches, UnlockedBy / StorePrice, and 0.5.0's inside ship lines)"); }
             }
             catch (System.Exception e) { Logger.LogWarning("Couldn't tidy 0.1.0's old settings keys (harmless, they're unused): " + e.Message); }
         }

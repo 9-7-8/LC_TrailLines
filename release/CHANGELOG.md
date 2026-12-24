@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+- Inside lines cleaned up: inside the facility a scan now draws only **Player -> Main entrance** and **Player -> Fire exits**. The inside Ship -> Main entrance, Main entrance -> Ship, Ship -> Fire exits, Fire exits -> Ship and Player -> Ship lines are gone (settings, prices and store items); their old keys are dropped from the settings file. The outside lines are unchanged.
+- New outside lines to the **dropship**: Player -> Dropship ($150), Ship -> Dropship ($50) and Dropship -> Ship ($70), each Enabled / Store / Disabled with a price, like the others. They lead to where the dropship lands, whether it has landed yet or not, on moons that have one (nothing on the others). Amber (`Look/DropshipLineColor`). Typed at the terminal as `player to dropship`, `ship to drop ship`, and so on.
+- Clearer descriptions: the settings and store texts say each line is for scans outside or inside, and the old references to the [Lines] section are gone.
+- Everyone in the lobby needs 0.6.0 (the line list changed).
+
 ## 0.5.0
 - New: every line is its own store purchase, under its own **TRAIL LINES** heading in the store (with Store Sections 0.2.0 or later). Seven routes, each for scans outside and for scans inside the facility: Ship -> Main entrance ($40 / $50 inside), Main entrance -> Ship ($60 / $70), Ship -> Fire exits ($80 / $90), Fire exits -> Ship ($100 / $110), Player -> Ship ($150 / $200), Player -> Fire exits ($150 / $175), Player -> Main entrance ($150 / $175).
 - Each line has a setting, Enabled (always on, not in the store), Store (the default) or Disabled (off, not in the store), and a price, under [Outside lines] and [Inside lines]. The host's settings count; purchases are made by the host, saved with the ship, sent to everyone, and lost when the crew is fired.

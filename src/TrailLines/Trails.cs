@@ -8,11 +8,11 @@ using UnityEngine.Rendering;
 namespace TrailLinesMod
 {
     /// <summary>Scan, then lines. Watches the game's scan (HUDManager.playerPingingScan jumps up when a scan starts),
-    /// works out which lines the settings want from where you are (by default: inside, you to the main entrance and the
-    /// main entrance to the ship; outside, you to the ship and the main entrance to the ship), finds each route (one per frame, so a scan never
+    /// works out which lines the crew has from where you are (inside the facility: you to the main entrance and the
+    /// fire exits; outside: the ship, the doors, the dropship and you), finds each route (one per frame, so a scan never
     /// stalls the game), then lays glowing dots along them on the ground. The dots run out from the start towards the
     /// door in half a second, glow for ShowSeconds, then dim and shrink away over FadeSeconds. The lines are a snapshot
-    /// from where you scanned. Lines between fixed points (main entrance to ship, ship to fire exits) are worked out once per landing and reused.</summary>
+    /// from where you scanned. Lines between fixed points (main entrance to ship, ship to fire exits, ship to the dropship) are worked out once per landing and reused.</summary>
     internal sealed class Trails : MonoBehaviour
     {
         internal const int MaxDots = 500;
@@ -33,7 +33,7 @@ namespace TrailLinesMod
         float lastPing, shownAt = -999f, errorAt = -999f;
         int shipRoutesFor = int.MinValue;
         static Mesh quad, arrow, twinArrow;
-        static Material mainMat, fireMat, shipMat;
+        static Material mainMat, fireMat, shipMat, dropMat;
         int layer = -1;
 
         internal bool Showing => lines.Count > 0;
@@ -41,7 +41,7 @@ namespace TrailLinesMod
         internal int LineCount => lines.Count;
         internal readonly List<(string name, Router.Result route)> LastRoutes = new List<(string, Router.Result)>();
         internal HazardSet LastHazards => hazards;
-        internal Material MaterialFor(DoorKind k) => k == DoorKind.Main ? mainMat : k == DoorKind.Ship ? shipMat : fireMat;
+        internal Material MaterialFor(DoorKind k) => k == DoorKind.Main ? mainMat : k == DoorKind.Ship ? shipMat : k == DoorKind.Dropship ? dropMat : fireMat;
 
         void Awake() => Instance = this;
 
@@ -101,34 +101,31 @@ namespace TrailLinesMod
             foreach (var d in outsideDoors) if (d.Kind == DoorKind.Main) mainOut = d;
             int landing = sor.randomMapSeed * 31 + sor.currentLevelID;
             if (landing != shipRoutesFor) { shipRoutes.Clear(); shipRoutesFor = landing; }
-            // 0.5.0: each route is a line of its own, outside and inside (Shop); the host's settings and the crew's purchases decide
-            bool inside = p.isInsideFactory;
-            bool H(Route r) => Shop.Has(r, inside);
-            bool toShip = H(Route.MainToShip), toMain = H(Route.ShipToMain);
-            if (inside)
+            // 0.5.0: each route is a line of its own (Shop); the host's settings and the crew's purchases decide.
+            // 0.6.0: inside the facility only you to the main entrance and you to the fire exits (the owner's pick); the
+            // ship and dropship lines are outside lines only.
+            if (p.isInsideFactory)
             {
                 var doors = Doors.Get(outside: false);
-                if (doors.Count == 0) return;
                 var added = new HashSet<int>();
-                // Player -> Ship inside is the whole way back: you to the main entrance, then the main entrance to the ship
-                if (H(Route.PlayerToMain) || H(Route.PlayerToShip))
+                if (Shop.Has(Route.PlayerToMain, true))
                     foreach (var d in doors) if (d.Kind == DoorKind.Main && added.Add(d.Id)) Add(you, d, null, "you to the main entrance", inside: true);
-                if (H(Route.PlayerToFire))
+                if (Shop.Has(Route.PlayerToFire, true))
                     foreach (var d in doors) if (d.Kind == DoorKind.Fire && added.Add(d.Id)) Add(you, d, null, $"you to exit {d.Id}", inside: true);
-                toShip |= H(Route.PlayerToShip);
+                return;
             }
-            // lines between the ship and the doors: drawn outside (inside, they wait outside for when you come out)
-            bool atShip = !inside && ship != null && (p.isInHangarShipRoom || (ship.Value - you).magnitude < 20f);
-            bool atMain = !inside && mainOut != null && (mainOut.Value.Position - you).magnitude < 20f;
+            bool H(Route r) => Shop.Has(r, false);
+            bool toShip = H(Route.MainToShip), toMain = H(Route.ShipToMain);
+            bool atShip = ship != null && (p.isInHangarShipRoom || (ship.Value - you).magnitude < 20f);
+            bool atMain = mainOut != null && (mainOut.Value.Position - you).magnitude < 20f;
             bool mainLine = (toShip || toMain) && mainOut != null && ship != null;
             if (mainLine) MainShip(mainOut.Value.Position, ship.Value, toShip, toMain);
             if (ship != null)
             {
                 bool toFire = H(Route.ShipToFire), fireToShip = H(Route.FireToShip);
                 if (toFire || fireToShip)
-                    foreach (var d in outsideDoors) if (d.Kind == DoorKind.Fire) FireShip(ship.Value, d, toFire, fireToShip);
+                    foreach (var d in outsideDoors) if (d.Kind == DoorKind.Fire) ShipAnd(ship.Value, d, toFire, fireToShip, "ship-" + d.Id, $"fire exit {d.Id}");
             }
-            if (inside) return;
             if (H(Route.PlayerToShip) && ship != null && !atShip && !(atMain && mainLine))
                 AddTo(you, ship.Value, DoorKind.Ship, null, "you to the ship");
             if (H(Route.PlayerToMain) && mainOut != null && !atMain && !(atShip && mainLine))
@@ -136,6 +133,20 @@ namespace TrailLinesMod
             if (H(Route.PlayerToFire))
                 foreach (var d in outsideDoors)
                     if (d.Kind == DoorKind.Fire && (d.Position - you).magnitude >= 20f) Add(you, d, null, $"you to fire exit {d.Id}");
+            // 0.6.0: the dropship's landing spot, on moons that have one (whether it has landed or not)
+            bool toDrop = H(Route.ShipToDropship), dropToShip = H(Route.DropshipToShip), youToDrop = H(Route.PlayerToDropship);
+            if (toDrop || dropToShip || youToDrop)
+            {
+                var spot = Doors.DropshipSpot();
+                if (spot != null)
+                {
+                    var drop = new Spot { Kind = DoorKind.Dropship, Id = -1, Position = spot.Value };
+                    bool dropLine = ship != null && (toDrop || dropToShip);
+                    if (dropLine) ShipAnd(ship.Value, drop, toDrop, dropToShip, "ship-dropship", "the dropship");
+                    if (youToDrop && (spot.Value - you).magnitude >= 20f && !(atShip && dropLine))
+                        Add(you, drop, null, "you to the dropship");
+                }
+            }
         }
 
         /// <summary>The main entrance to the ship (worked out once per landing). Both ways bought: 0.4.1's line, arrows of both
@@ -147,12 +158,13 @@ namespace TrailLinesMod
             else jobs.Add(new Job { From = main, To = ship, Kind = DoorKind.Main, Key = "main-ship", Name = "ship to the main entrance", Back = true });
         }
 
-        /// <summary>The ship to a fire exit (worked out once per landing). Both ways: 0.4.1's line; one way: red to the fire exit, or blue to the ship.</summary>
-        void FireShip(Vector3 ship, Spot fire, bool toFire, bool toShip)
+        /// <summary>The ship to a fire exit or the dropship's landing spot (worked out once per landing). Both ways: 0.4.1's
+        /// line; one way: to the place in its colour (red, or the dropship's amber), or blue to the ship.</summary>
+        void ShipAnd(Vector3 ship, Spot place, bool toPlace, bool toShip, string key, string name)
         {
-            if (toFire && toShip) Add(ship, fire, "ship-" + fire.Id, $"ship to fire exit {fire.Id}", fromShip: true);
-            else if (toFire) jobs.Add(new Job { From = ship, To = fire.Position, Kind = DoorKind.Fire, Key = "ship-" + fire.Id, Name = $"ship to fire exit {fire.Id}" });
-            else jobs.Add(new Job { From = ship, To = fire.Position, Kind = DoorKind.Ship, Key = "ship-" + fire.Id, Name = $"fire exit {fire.Id} to the ship", Back = true, Ship = -1 });
+            if (toPlace && toShip) Add(ship, place, key, $"ship to {name}", fromShip: true);
+            else if (toPlace) jobs.Add(new Job { From = ship, To = place.Position, Kind = place.Kind, Key = key, Name = $"ship to {name}" });
+            else jobs.Add(new Job { From = ship, To = place.Position, Kind = DoorKind.Ship, Key = key, Name = $"{name} to the ship", Back = true, Ship = -1 });
         }
 
         void Add(Vector3 from, Spot to, string key, string name, bool inside = false, bool fromShip = false) =>
@@ -328,6 +340,7 @@ namespace TrailLinesMod
             SetColour(mainMat, Plugin.ParseColor(Plugin.MainColor, new Color(0.118f, 1f, 0f)), glow);
             SetColour(fireMat, Plugin.ParseColor(Plugin.FireColor, new Color(1f, 0.1f, 0.1f)), glow);
             SetColour(shipMat, Plugin.ParseColor(Plugin.ShipColor, new Color(0.31f, 0.72f, 1f)), glow);
+            SetColour(dropMat, Plugin.ParseColor(Plugin.DropshipColor, new Color(1f, 0.69f, 0f)), glow);
             float shrink = Mathf.Lerp(0.3f, 1f, level);
             var size = Vector3.one * (Plugin.DotSize.Value * shrink);
             var arrowSize = Vector3.one * (Plugin.ArrowSize.Value * shrink);
@@ -380,7 +393,7 @@ namespace TrailLinesMod
             }
             if (arrow == null) arrow = Chevron.Make("TrailLines arrow", twin: false);
             if (twinArrow == null) twinArrow = Chevron.Make("TrailLines arrow to the ship", twin: true);
-            if (mainMat == null || fireMat == null || shipMat == null)
+            if (mainMat == null || fireMat == null || shipMat == null || dropMat == null)
             {
                 var shader = Shader.Find("HDRP/Unlit");
                 if (shader == null) shader = Shader.Find("Sprites/Default");
@@ -388,6 +401,7 @@ namespace TrailLinesMod
                 mainMat = Unlit(shader, "TrailLines main entrance");
                 fireMat = Unlit(shader, "TrailLines fire exit");
                 shipMat = Unlit(shader, "TrailLines ship");
+                dropMat = Unlit(shader, "TrailLines dropship");
             }
             return layer >= 0;
         }

@@ -16,9 +16,9 @@ namespace TrailLinesMod
     /// Enabled and Disabled lines are never in the store.</summary>
     public enum LineAccess { Enabled, Store, Disabled }
 
-    /// <summary>The seven routes (the owner's list, 2026-12-23, plus Player -> Main entrance). Each is sold twice: for
-    /// scans made outside, and for scans made inside the facility.</summary>
-    internal enum Route { ShipToMain, MainToShip, ShipToFire, FireToShip, PlayerToShip, PlayerToFire, PlayerToMain }
+    /// <summary>The routes. Outside (scans made outside): the ship, the main entrance, the fire exits, the dropship and you.
+    /// Inside the facility (0.6.0, the owner's pick 2026-12-23): only you to the main entrance and you to the fire exits.</summary>
+    internal enum Route { ShipToMain, MainToShip, ShipToFire, FireToShip, PlayerToShip, PlayerToFire, PlayerToMain, PlayerToDropship, ShipToDropship, DropshipToShip }
 
     /// <summary>One store purchase: a route, outside or inside.</summary>
     internal sealed class LineDef
@@ -33,7 +33,7 @@ namespace TrailLinesMod
     }
 
     /// <summary>The lines are sold one by one (0.5.0, the owner's ask 2026-12-23: "the line mod needs clearer descriptions for
-    /// the store purchase, and it needs its own store purchase header"). Each of the 14 lines has a setting, Enabled, Store or
+    /// the store purchase, and it needs its own store purchase header"). Each line (10 outside, 2 inside since 0.6.0) has a setting, Enabled, Store or
     /// Disabled, and a price; only the host's count. A Store line works once the crew has bought it at the terminal: a
     /// ship-wide purchase, made by the host, saved with the ship, sent to every player, and lost when the crew is fired, like
     /// the game's own ship upgrades. The lines for sale are listed in the store's item list, in their own TRAIL LINES section
@@ -58,7 +58,8 @@ namespace TrailLinesMod
         static bool IsHost => NetworkManager.Singleton == null || NetworkManager.Singleton.IsServer;
         static bool UseHost => !IsHost && heard;
 
-        internal static LineDef Get(Route r, bool inside) => byRoute[(r, inside)];
+        /// <summary>The line for a route on that side, or null when that route isn't sold there (most routes are outside only).</summary>
+        internal static LineDef Get(Route r, bool inside) => byRoute.TryGetValue((r, inside), out var d) ? d : null;
         internal static LineAccess Mode(LineDef d) => UseHost ? hostMode[d.Index] : d.Mode.Value;
         internal static int Price(LineDef d) => Mathf.Clamp(UseHost ? hostPrice[d.Index] : d.Price.Value, 0, 10000);
         internal static bool Bought(LineDef d) => bought[d.Index];
@@ -67,47 +68,51 @@ namespace TrailLinesMod
         internal static bool Has(Route r, bool inside)
         {
             var d = Get(r, inside);
+            if (d == null) return false;
             return Mode(d) == LineAccess.Enabled || Mode(d) == LineAccess.Store && Bought(d);
         }
 
         // ---------------- settings ----------------
-        static readonly (Route r, string key, string title, int outPrice, int inPrice, string outText, string inText)[] Table =
+        static readonly (Route r, bool inside, string key, string title, int price, string text)[] Table =
         {
-            (Route.ShipToMain, "ShipToMainEntrance", "Ship -> Main entrance", 40, 50,
-                "Draws a glowing line from the ship to the facility's main entrance (outside), when you scan outside. Its arrows point to the main entrance. Also on the ship's monitor.",
-                "When you scan inside the facility, draws a glowing line from the ship to the facility's main entrance. The line itself is outside, so you see it if you step out before it fades. Its arrows point to the main entrance."),
-            (Route.MainToShip, "MainEntranceToShip", "Main entrance -> Ship", 60, 70,
-                "Draws a glowing line from the facility's main entrance to the ship (outside), when you scan outside. Its arrows point to the ship. Also on the ship's monitor.",
-                "When you scan inside the facility, draws a glowing line from the facility's main entrance to the ship. The line itself is outside, waiting for you as you come out of the main entrance. Its arrows point to the ship."),
-            (Route.ShipToFire, "ShipToFireExits", "Ship -> Fire exits", 80, 90,
-                "Draws a glowing line from the ship to each fire exit (outside), when you scan outside. Its arrows point to the fire exit. Also on the ship's monitor.",
-                "When you scan inside the facility, draws a glowing line from the ship to each fire exit. The lines themselves are outside, so you see them if you step out before they fade. Their arrows point to the fire exits."),
-            (Route.FireToShip, "FireExitsToShip", "Fire exits -> Ship", 100, 110,
-                "Draws a glowing line from each fire exit to the ship (outside), when you scan outside. Its arrows point to the ship. Also on the ship's monitor.",
-                "When you scan inside the facility, draws a glowing line from each fire exit to the ship. The lines themselves are outside, waiting for you as you come out of a fire exit. Their arrows point to the ship."),
-            (Route.PlayerToShip, "PlayerToShip", "Player -> Ship", 150, 200,
-                "Draws a glowing line from where you stand to the ship (outside), when you scan outside. On the ship's monitor it follows the player the monitor is watching.",
-                "When you scan inside the facility, draws a glowing line from where you stand to the main entrance's inside door, and on, outside, from the main entrance to the ship: the whole way back."),
-            (Route.PlayerToFire, "PlayerToFireExits", "Player -> Fire exits", 150, 175,
-                "Draws a glowing line from where you stand to each fire exit's outside door (outside), when you scan outside.",
+            (Route.ShipToMain, false, "ShipToMainEntrance", "Ship -> Main entrance", 40,
+                "When you scan outside, draws a glowing line from the ship to the facility's main entrance. Its arrows point to the main entrance. Also on the ship's monitor."),
+            (Route.MainToShip, false, "MainEntranceToShip", "Main entrance -> Ship", 60,
+                "When you scan outside, draws a glowing line from the facility's main entrance to the ship. Its arrows point to the ship. Also on the ship's monitor."),
+            (Route.ShipToFire, false, "ShipToFireExits", "Ship -> Fire exits", 80,
+                "When you scan outside, draws a glowing line from the ship to each fire exit. Its arrows point to the fire exit. Also on the ship's monitor."),
+            (Route.FireToShip, false, "FireExitsToShip", "Fire exits -> Ship", 100,
+                "When you scan outside, draws a glowing line from each fire exit to the ship. Its arrows point to the ship. Also on the ship's monitor."),
+            (Route.ShipToDropship, false, "ShipToDropship", "Ship -> Dropship", 50,
+                "When you scan outside, draws a glowing line from the ship to where the dropship lands with the crew's order. Its arrows point to the dropship. Only on moons that have a dropship."),
+            (Route.DropshipToShip, false, "DropshipToShip", "Dropship -> Ship", 70,
+                "When you scan outside, draws a glowing line from where the dropship lands to the ship, to carry the order home. Its arrows point to the ship. Only on moons that have a dropship."),
+            (Route.PlayerToShip, false, "PlayerToShip", "Player -> Ship", 150,
+                "When you scan outside, draws a glowing line from where you stand to the ship. On the ship's monitor it follows the player the monitor is watching."),
+            (Route.PlayerToMain, false, "PlayerToMainEntrance", "Player -> Main entrance", 150,
+                "When you scan outside, draws a glowing line from where you stand to the facility's main entrance."),
+            (Route.PlayerToFire, false, "PlayerToFireExits", "Player -> Fire exits", 150,
+                "When you scan outside, draws a glowing line from where you stand to each fire exit's outside door."),
+            (Route.PlayerToDropship, false, "PlayerToDropship", "Player -> Dropship", 150,
+                "When you scan outside, draws a glowing line from where you stand to where the dropship lands with the crew's order. Only on moons that have a dropship."),
+            (Route.PlayerToMain, true, "PlayerToMainEntrance", "Player -> Main entrance", 175,
+                "When you scan inside the facility, draws a glowing line from where you stand to the main entrance's inside door: the way out."),
+            (Route.PlayerToFire, true, "PlayerToFireExits", "Player -> Fire exits", 175,
                 "When you scan inside the facility, draws a glowing line from where you stand to each fire exit's inside door."),
-            (Route.PlayerToMain, "PlayerToMainEntrance", "Player -> Main entrance", 150, 175,
-                "Draws a glowing line from where you stand to the facility's main entrance (outside), when you scan outside.",
-                "When you scan inside the facility, draws a glowing line from where you stand to the main entrance's inside door."),
         };
 
         /// <summary>Plugin.Awake: one Enabled / Store / Disabled setting and one price per line.</summary>
         internal static void Bind(ConfigFile cfg, List<string> live)
         {
-            foreach (bool inside in new[] { false, true })
+            foreach (var t in Table)
             {
-                string section = inside ? "Inside lines" : "Outside lines";
-                foreach (var t in Table)
                 {
-                    var d = new LineDef { Route = t.r, Inside = inside, Index = All.Count, Key = t.key, Title = t.title, Text = inside ? t.inText : t.outText };
+                    bool inside = t.inside;
+                    string section = inside ? "Inside lines" : "Outside lines";
+                    var d = new LineDef { Route = t.r, Inside = inside, Index = All.Count, Key = t.key, Title = t.title, Text = t.text };
                     d.Mode = cfg.Bind(section, t.key, LineAccess.Store,
                         $"{d.Name}: {d.Text}\nEnabled: always on, not in the store. Store: bought once in the terminal store (TRAIL LINES), kept with the ship until the crew is fired. Disabled: off, not in the store. The host's setting applies to everyone.");
-                    d.Price = cfg.Bind(section, t.key + "Price", inside ? t.inPrice : t.outPrice, new ConfigDescription(
+                    d.Price = cfg.Bind(section, t.key + "Price", t.price, new ConfigDescription(
                         $"What {d.Name} costs in the store when it is set to Store. The host's price applies to everyone.", new AcceptableValueRange<int>(0, 10000)));
                     All.Add(d); byRoute[(t.r, inside)] = d;
                     live.Add(section + "/" + t.key); live.Add(section + "/" + t.key + "Price");
@@ -161,6 +166,8 @@ namespace TrailLinesMod
         {
             var words = new string((typed ?? "").ToLowerInvariant().Select(ch => char.IsLetter(ch) ? ch : ' ').ToArray())
                 .Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            for (int i = words.Count - 2; i >= 0; i--)   // "drop ship" is the dropship
+                if (words[i] == "drop" && words[i + 1] == "ship") { words[i] = "dropship"; words.RemoveAt(i + 1); }
             if (words.Count == 0) return null;
             if ((words.Count == 1 && words[0] == "trail") || (words.Count == 2 && words[0] == "trail" && words[1] == "lines")) return (Verb.List, null, null);
             var verb = Verb.Buy;
@@ -173,6 +180,7 @@ namespace TrailLinesMod
                 switch (w)
                 {
                     case "ship": places.Add(DoorKind.Ship); break;
+                    case "dropship": places.Add(DoorKind.Dropship); break;
                     case "main": places.Add(DoorKind.Main); break;
                     case "fire": places.Add(DoorKind.Fire); break;
                     case "player": case "you": case "me": places.Add(null); break;
@@ -191,6 +199,9 @@ namespace TrailLinesMod
             else if (a == null && b == DoorKind.Ship) r = Route.PlayerToShip;
             else if (a == null && b == DoorKind.Fire) r = Route.PlayerToFire;
             else if (a == null && b == DoorKind.Main) r = Route.PlayerToMain;
+            else if (a == null && b == DoorKind.Dropship) r = Route.PlayerToDropship;
+            else if (a == DoorKind.Ship && b == DoorKind.Dropship) r = Route.ShipToDropship;
+            else if (a == DoorKind.Dropship && b == DoorKind.Ship) r = Route.DropshipToShip;
             if (r == null) return null;
             return (verb, r, inside);
         }
@@ -201,8 +212,15 @@ namespace TrailLinesMod
         internal static string Answer(Terminal term, (Verb verb, Route? route, bool? inside) t)
         {
             if (t.verb == Verb.List)
-                return "TRAIL LINES\nScan to see them. Type the name to buy one, or info and the name.\n\n" +
+                return "TRAIL LINES\nScan to see them. Type the name to buy one, or info and the name.\nOutside lines show when you scan outside; inside lines when you scan inside the facility.\n\n" +
                     string.Join("\n", All.Select(d => $"* {d.Name}: {Status(d)}"));
+            var onlyOut = Get(t.route.Value, true) == null;
+            if (onlyOut && t.inside == true)
+            {
+                var od = Get(t.route.Value, false);
+                return $"{od.Title} is sold for outside only: {od.Name}, {Status(od)}.\n\n{od.Text}\n\nInside the facility the lines are Player -> Main entrance and Player -> Fire exits.";
+            }
+            if (onlyOut) t.inside = false;
             if (t.inside == null)
             {
                 var o = Get(t.route.Value, false); var i = Get(t.route.Value, true);

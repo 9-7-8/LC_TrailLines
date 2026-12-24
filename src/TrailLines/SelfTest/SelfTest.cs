@@ -88,7 +88,7 @@ namespace TrailLinesMod
                 var modes = Shop.All.Select(d => d.Mode.Value).ToList();
                 foreach (var d in Shop.All) d.Mode.Value = LineAccess.Disabled;
                 Line(Route.MainToShip, false, LineAccess.Enabled); Line(Route.PlayerToShip, false, LineAccess.Enabled);
-                Line(Route.MainToShip, true, LineAccess.Enabled); Line(Route.PlayerToMain, true, LineAccess.Enabled);
+                Line(Route.PlayerToMain, true, LineAccess.Enabled);
                 IEnumerator body = null;
                 try { body = Body(); }
                 catch (Exception e) { Check("setup", false, e.ToString()); }
@@ -267,7 +267,9 @@ namespace TrailLinesMod
                 bool listed = Shop.ForSale(sm) && page.Contains($"* {sm.Name}  //  Price: ${Shop.Price(sm)}");
                 var typed = Shop.Typed("buy ship to main outside");
                 Check("store_typed", typed != null && typed.Value.route == Route.ShipToMain && typed.Value.inside == false
-                    && Shop.Typed("ship -> main entrance (inside)")?.inside == true && Shop.Typed("buy shovel") == null && Shop.Typed("moons") == null,
+                    && Shop.Typed("ship -> main entrance (inside)")?.inside == true && Shop.Typed("buy shovel") == null
+                    && Shop.Typed("player to drop ship")?.route == Route.PlayerToDropship && Shop.Typed("dropship -> ship")?.route == Route.DropshipToShip
+                    && Shop.Get(Route.ShipToMain, true) == null && Shop.All.Count == 12 && Shop.Typed("moons") == null,
                     $"typed names: {typed}");
                 yield return Scan();
                 Check("store_not_bought", listed && !tr.LastRoutes.Any(x => x.name.Contains("main entrance")) && mon.LineCount == wantMon - 1,
@@ -294,7 +296,18 @@ namespace TrailLinesMod
                 Line(Route.ShipToFire, false, LineAccess.Disabled); Line(Route.PlayerToMain, false, LineAccess.Disabled);
                 yield return new WaitForSeconds(life);
 
-                // 3. inside, in through the main entrance, then scan from deep inside: you to the main entrance + on to the ship
+                // 2c. 0.6.0: the dropship's landing spot (on moons that have one): ship <-> dropship both ways, and you to it
+                var dropSpot = Doors.DropshipSpot();
+                Fact("dropship_spot", dropSpot == null ? "none on this moon" : dropSpot.Value.ToString("F1"));
+                Line(Route.ShipToDropship, false, LineAccess.Enabled); Line(Route.DropshipToShip, false, LineAccess.Enabled); Line(Route.PlayerToDropship, false, LineAccess.Enabled);
+                yield return Scan();
+                bool dropOk = dropSpot == null ? !tr.LastRoutes.Any(x => x.name.Contains("dropship"))
+                    : tr.LastRoutes.Any(x => x.name == "ship to the dropship");
+                Check("dropship_lines", dropOk, $"dropship at {dropSpot}: {Names(tr)}");
+                Line(Route.ShipToDropship, false, LineAccess.Disabled); Line(Route.DropshipToShip, false, LineAccess.Disabled); Line(Route.PlayerToDropship, false, LineAccess.Disabled);
+                yield return new WaitForSeconds(life);
+
+                // 3. inside, in through the main entrance, then scan from deep inside: you to the main entrance (0.6.0: no ship lines inside)
                 var mainDoor = UnityEngine.Object.FindObjectsOfType<EntranceTeleport>().FirstOrDefault(d => d.isEntranceToBuilding && d.entranceId == 0);
                 if (mainDoor == null) { Check("inside", false, "no main entrance"); yield break; }
                 mainDoor.TeleportPlayer();
@@ -305,13 +318,13 @@ namespace TrailLinesMod
                 yield return new WaitForSeconds(1f);
                 yield return Scan();
                 var back = tr.LastRoutes.FirstOrDefault(x => x.name == "you to the main entrance").route;
-                Check("inside_lines", tr.LineCount == 2 && back != null && tr.LastRoutes.Any(x => x.name == "main entrance to the ship"), $"{tr.LineCount} lines: {Names(tr)}");
+                Check("inside_lines", tr.LineCount == 1 && back != null, $"{tr.LineCount} lines: {Names(tr)}");
                 if (back != null) { Face(p, back.Corners); yield return new WaitForSeconds(0.4f); }
                 ScreenCapture.CaptureScreenshot(Path.Combine(shots, $"{moon}-2-inside.png"));
                 yield return new WaitForSeconds(life);
                 Line(Route.PlayerToFire, true, LineAccess.Enabled);
                 yield return Scan();
-                Check("inside_every_exit", tr.LineCount == inside.Count + 1, $"{tr.LineCount} lines for {inside.Count} exits + main entrance to the ship: {Names(tr)}");
+                Check("inside_every_exit", tr.LineCount == inside.Count, $"{tr.LineCount} lines for {inside.Count} exits: {Names(tr)}");
                 Line(Route.PlayerToFire, true, LineAccess.Disabled);
                 yield return new WaitForSeconds(life);
 
