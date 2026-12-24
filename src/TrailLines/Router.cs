@@ -67,7 +67,36 @@ namespace TrailLinesMod
         /// <summary>0.6.3: why the last Route gave no line (for the game test), or null.</summary>
         internal static string LastFail;
 
-        internal static Result Route(Vector3 from, Vector3 to, HazardSet hz, float maxDetour)
+        internal static Result Route(Vector3 from, Vector3 to, HazardSet hz, float maxDetour) => Route(from, to, hz, maxDetour, true);
+
+        /// <summary>0.6.7: a start on a sliver of the walking map. On Experimentation a spot by the ship sometimes snaps onto
+        /// a piece a couple of metres across, 1 to 2 m from the ground's big piece (0.6.3: (-64,-30); 0.6.5: (-25,7); other
+        /// runs: the same spots routed whole). The line to the main entrance was then a 2 m stub ending in the open
+        /// ("short") or a 35 m straight bit through the air ("bridged"). When the start's piece doesn't get within NearEnd
+        /// of the end, points up to 8 m round the start are tried; the one whose own walking map gets nearest the end (by
+        /// more than 10 m) starts the line instead, after a short straight bit from the start.</summary>
+        static Vector3? BetterStart(Vector3 s, Vector3 t, float probeMiss)
+        {
+            Vector3? best = null;
+            float bestMiss = probeMiss - 10f;
+            var path = new NavMeshPath();
+            foreach (float rad in new[] { 2f, 4f, 6f, 8f })
+            {
+                for (int k = 0; k < 8; k++)
+                {
+                    float a = k * Mathf.PI / 4f;
+                    if (!NavMesh.SamplePosition(s + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * rad, out var h, 2f, NavMesh.AllAreas)) continue;
+                    if ((h.position - s).magnitude < 0.5f || (h.position - s).magnitude > 9f) continue;
+                    if (!NavMesh.CalculatePath(h.position, t, NavMesh.AllAreas, path) || path.status == NavMeshPathStatus.PathInvalid || path.corners.Length < 2) continue;
+                    float miss = path.status == NavMeshPathStatus.PathComplete ? 0f : (path.corners[path.corners.Length - 1] - t).magnitude;
+                    if (miss < bestMiss) { bestMiss = miss; best = h.position; }
+                }
+                if (best != null && bestMiss <= NearEnd) break;
+            }
+            return best;
+        }
+
+        static Result Route(Vector3 from, Vector3 to, HazardSet hz, float maxDetour, bool hop)
         {
             var sw = Stopwatch.StartNew();
             var r = new Result();
@@ -76,6 +105,29 @@ namespace TrailLinesMod
             if (!Snap(from, 6f, out var s) || !Snap(to, 6f, out var t)) { LastFail = "an end isn't within 6 m of the walking map"; return null; }
             var probe = Leg(s, t, r, out bool partial);
             if (probe == null) { LastFail = $"no path at all ({scratch.status})"; return null; }
+            if (hop && partial && (probe[probe.Count - 1] - t).magnitude > NearEnd)
+            {
+                var better = BetterStart(s, t, (probe[probe.Count - 1] - t).magnitude);
+                var rest = better != null ? Route(better.Value, to, hz, maxDetour, false) : null;
+                if (rest != null && rest.Finish != "short")
+                {
+                    var h = new Result
+                    {
+                        Corners = new List<Vector3> { s }, Partial = true, Finish = rest.Partial ? "hopped, then " + rest.Finish : "hopped",
+                        Detours = rest.Detours, Unavoidable = rest.Unavoidable, PathQueries = rest.PathQueries + r.PathQueries, SteepFound = rest.SteepFound,
+                        HazardMeters = rest.HazardMeters, DirectLength = rest.DirectLength, DirectHazardMeters = rest.DirectHazardMeters,
+                        PlainLength = rest.PlainLength, PlainHazardMeters = rest.PlainHazardMeters,
+                        Why = $"the start's piece gets within {(probe[probe.Count - 1] - t).magnitude:F1} m of the end; started {(better.Value - s).magnitude:F1} m away on a better-joined piece" + (rest.Why != null ? "; " + rest.Why : ""),
+                    };
+                    h.Corners.AddRange(rest.Corners);
+                    h.Gaps.Add(1);
+                    foreach (var g in rest.Gaps) h.Gaps.Add(g + 1);
+                    float hopLen = (rest.Corners[0] - s).magnitude;
+                    h.Length = rest.Length + hopLen; h.GapMeters = rest.GapMeters + hopLen;
+                    h.Ms = sw.Elapsed.TotalMilliseconds;
+                    return h;
+                }
+            }
             var parts = new List<(Vector3 a, Vector3 b, bool gap)>();
             if (!partial) parts.Add((s, t, false));
             else

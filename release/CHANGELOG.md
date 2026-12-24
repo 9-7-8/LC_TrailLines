@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.7
+- Fixed: on Experimentation, a player standing at certain spots outside could get a wrong main entrance line: a 2 m stub ending in the open, or a 35 m straight dotted line through the air. The spot sometimes lands on a sliver of the walking map a couple of metres across, 1 to 2 m from the main ground, and the line started on that sliver. Now, when the start's walking map doesn't get near the destination, the line starts from a point up to 8 m away that is joined better, after a short dotted bit.
+
 ## 0.6.6
 - No change to the lines drawn. The game test's `routes_reach` check now names each route that stops short: its line, start, length, how far from the target it ends, and why. Test only.
 
