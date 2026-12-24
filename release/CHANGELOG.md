@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.6
+- No change to the lines drawn. The game test's `routes_reach` check now names each route that stops short: its line, start, length, how far from the target it ends, and why. Test only.
+
 ## 0.6.5
 - No change to the lines drawn. On Vow, 0.6.4's test stood the player on an AI node over the ravine (y -1.0), and they fell 37 m. Now the test's outside spot has to be somewhere to stand: on the walking map within 2 m, with a whole path from the ship, ground within 1 m below, not on the collapsing bridge, and out of hazards. Nodes that fail are logged with the reason (`test_spot_rejected`). After the teleport, `test_spot_stable` fails with "test spot not stable" if the player has moved more than 2 m. Test only.
 

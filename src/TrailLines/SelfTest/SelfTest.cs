@@ -141,7 +141,7 @@ namespace TrailLinesMod
                 for (int i = 0; i < nodes.Count && starts.Count < 15; i += step) starts.Add(nodes[i]);
                 var gt = new GroundTally();
                 float plainHaz = 0, routeHaz = 0, plainLen = 0, routeLen = 0; double maxMs = 0, sumMs = 0; int routes = 0, noRoute = 0, worse = 0;
-                var finishes = new Dictionary<string, int>(); int shortOnes = 0; float gapMax = 0f;
+                var finishes = new Dictionary<string, int>(); int shortOnes = 0; var shortList = new List<string>(); float gapMax = 0f;
                 var perKind = new Dictionary<HazardKind, float>();
                 var raw = new NavMeshPath();
                 var mainAt = outside.Where(d => d.Kind == DoorKind.Main).Select(d => (Vector3?)d.Position).FirstOrDefault();
@@ -168,7 +168,7 @@ namespace TrailLinesMod
                         }
                         // 0.4.3: a partial route is finished off the walking map; compare it with the game's own paths over the same walked pieces
                         if (r.Partial) { pl = r.PlainLength; ph = r.PlainHazardMeters; finishes.TryGetValue(r.Finish, out var fc); finishes[r.Finish] = fc + 1; gapMax = Mathf.Max(gapMax, r.GapMeters); }
-                        if (r.Partial && r.Finish == "short") shortOnes++;
+                        if (r.Partial && r.Finish == "short") { shortOnes++; if (shortList.Count < 5) shortList.Add($"{name} from ({s.x:F0},{s.y:F0},{s.z:F0}): {r.Length:F0} m, ends {(r.Corners[r.Corners.Count - 1] - t).magnitude:F1} m from the target ({r.Why})"); }
                         routes++;
                         GroundCount(r.Corners, r.Gaps, $"{name} from ({s.x:F0},{s.z:F0})", gt);
                         plainHaz += ph; routeHaz += r.HazardMeters; plainLen += pl; routeLen += r.Length;
@@ -198,7 +198,7 @@ namespace TrailLinesMod
                     $"{gt.Floating} floating, {gt.Buried} buried, {gt.Nothing} with no floor within 3 m; most: " +
                     string.Join(", ", gt.OffBy.OrderByDescending(kv => kv.Value).Take(6).Select(kv => $"{kv.Key} {kv.Value}")));
                 Check("routes_found", routes > 0, $"{routes} routes");
-                Check("routes_reach", shortOnes == 0, $"{shortOnes} routes stop where the walking map ends, short of their door or the ship");
+                Check("routes_reach", shortOnes == 0, $"{shortOnes} routes stop where the walking map ends, short of their door or the ship" + (shortList.Count > 0 ? ": " + string.Join("; ", shortList) : ""));
                 Check("never_worse", worse == 0, $"{worse} lines nearer hazards than the plain path");
                 Check("fast_enough", maxMs < 120, $"slowest line {maxMs:F0} ms (one line per frame)");
 
