@@ -64,14 +64,18 @@ namespace TrailLinesMod
         /// finished: if the walking map gets within NearEnd of the far end, a straight bit to it; likewise at the start;
         /// otherwise the two pieces of the walking map are joined where they come nearest (up to MaxGap apart), each piece
         /// routed around hazards on its own. The straight bits are kept in Gaps.</summary>
+        /// <summary>0.6.3: why the last Route gave no line (for the game test), or null.</summary>
+        internal static string LastFail;
+
         internal static Result Route(Vector3 from, Vector3 to, HazardSet hz, float maxDetour)
         {
             var sw = Stopwatch.StartNew();
             var r = new Result();
             SetupFilter();
-            if (!Snap(from, 6f, out var s) || !Snap(to, 6f, out var t)) return null;
+            LastFail = null;
+            if (!Snap(from, 6f, out var s) || !Snap(to, 6f, out var t)) { LastFail = "an end isn't within 6 m of the walking map"; return null; }
             var probe = Leg(s, t, r, out bool partial);
-            if (probe == null) return null;
+            if (probe == null) { LastFail = $"no path at all ({scratch.status})"; return null; }
             var parts = new List<(Vector3 a, Vector3 b, bool gap)>();
             if (!partial) parts.Add((s, t, false));
             else
@@ -135,7 +139,7 @@ namespace TrailLinesMod
                         if (gap && corners.Count > 1) r.Gaps.Add(corners.Count - 1);
                     }
             }
-            if (corners.Count < 2) return null;
+            if (corners.Count < 2) { LastFail = "a line of one point"; return null; }
             r.Corners = corners;
             r.Length = 0f; r.HazardMeters = 0f; r.GapMeters = 0f;
             for (int i = 1; i < corners.Count; i++)

@@ -278,7 +278,11 @@ namespace TrailLinesMod
         /// box, navObstacle, inside the bridge, 1.7 m under the bridge's top, while the line between its corners runs in the
         /// air beside the bridge's wall, where 0.4.4 found nothing); when nothing works the marker is left out (skip), a gap
         /// in the line rather than a buried marker. And a third ray, 2 m down from the walking-map spot: on slopes of 40 to
-        /// 50 degrees next to the ship the NavMesh lies up to 1 m over the terrain, past the 0.6 m the first ray reached.</summary>
+        /// 50 degrees next to the ship the NavMesh lies up to 1 m over the terrain, past the 0.6 m the first ray reached.
+        /// 0.6.3: where a line goes straight down into a dip and up the other side (Vow's ravine), the walking map's corners
+        /// are on the two rims and the straight bit between them runs through the air, more than 6 m over the ground in the
+        /// middle, out of reach of the walking-map snap and the short rays: 441 markers hung in the air there. With nothing
+        /// within 6 m, a long ray (40 m) down finds the ground under the line.</summary>
         internal static bool Ground(Vector3 pos, int mask, out Vector3 at, out Vector3 normal) => Ground(pos, mask, out at, out normal, out _);
 
         internal static bool Ground(Vector3 pos, int mask, out Vector3 at, out Vector3 normal, out bool skip)
@@ -288,7 +292,8 @@ namespace TrailLinesMod
             if (NavMesh.SamplePosition(pos, out var nh, 6f, NavMesh.AllAreas)) start = nh.position;
             if (Physics.Raycast(start + Vector3.up * 0.6f, Vector3.down, out var hit, 1.2f, mask, QueryTriggerInteraction.Ignore)
                 || Physics.Raycast(pos + Vector3.up * 1.2f, Vector3.down, out hit, 2.6f, mask, QueryTriggerInteraction.Ignore)
-                || Physics.Raycast(start + Vector3.up * 0.6f, Vector3.down, out hit, 2.6f, mask, QueryTriggerInteraction.Ignore))
+                || Physics.Raycast(start + Vector3.up * 0.6f, Vector3.down, out hit, 2.6f, mask, QueryTriggerInteraction.Ignore)
+                || (start == pos && Physics.Raycast(pos + Vector3.up * 1.2f, Vector3.down, out hit, 40f, mask, QueryTriggerInteraction.Ignore)))
             {
                 if (Inside(hit.point, mask))
                 {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.3
+- Fixed: markers hanging in the air where a line goes straight down into a dip and up the other side (Vow's ravine): the straight bit between the two rims ran more than 6 m over the ground, out of reach of the marker's ground search. They now sit on the ground under the line.
+- Fixed: on Vow the dropship lines still drew nothing after 0.6.2. The landing spot was on the walking map, but most likely on a piece not joined to the ship's. The line now leads to the nearest spot by the landing spot (up to 15 m) that the ship's walking map reaches, or to where it gets closest.
+- The game test says why a dropship route failed (`dropship_route`).
+
 ## 0.6.2
 - Fixed: the dropship lines could draw nothing on moons where the dropship lands away from the walking map (Vow). The landing spot is now moved onto the walking map nearest to it, up to 20 m away.
 - The game test says how far the landing spot was from the walking map, and its ground check lists floating, buried and no-floor markers by what they are over or under, with the worst spots in the log. Test only otherwise.

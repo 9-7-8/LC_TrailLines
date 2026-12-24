@@ -102,6 +102,54 @@ namespace TrailLinesMod
                     at = nh.position;
                     break;
                 }
+            return Reachable(at);
+        }
+
+        static Vector3 reachFrom, reachTo, reachAt;
+        static string reachNote = "";
+        static readonly UnityEngine.AI.NavMeshPath reachPath = new UnityEngine.AI.NavMeshPath();
+
+        /// <summary>0.6.3: a spot by the landing spot that the walking map joins to the ship. On Vow 0.6.2's spot was on the
+        /// walking map (0.3 m) and still no line was drawn, so most likely the game found no path from the ship to it (a piece
+        /// of the walking map of its own; the game test's dropship_route fact says). Tried: the spot; else the nearest point in rings 3 to 15 m around it with a whole path from the
+        /// ship; else the end of a part-way path if it ends within 20 m; else the spot as it is. Worked out again only when
+        /// the ship or the spot moves.</summary>
+        static Vector3 Reachable(Vector3 at)
+        {
+            var ship = ShipDoor();
+            if (ship == null) return at;
+            if ((ship.Value - reachFrom).sqrMagnitude < 0.01f && (at - reachTo).sqrMagnitude < 0.01f) { DropshipSnap += reachNote; return reachAt; }
+            reachFrom = ship.Value; reachTo = at;
+            reachAt = Find(ship.Value, at, out reachNote);
+            DropshipSnap += reachNote;
+            return reachAt;
+        }
+
+        static Vector3 Find(Vector3 shipAt, Vector3 at, out string note)
+        {
+            note = "";
+            const int all = UnityEngine.AI.NavMesh.AllAreas;
+            if (!UnityEngine.AI.NavMesh.SamplePosition(shipAt, out var sh, 6f, all)) { note = "; the ship isn't on the walking map"; return at; }
+            bool Whole(Vector3 p) => UnityEngine.AI.NavMesh.CalculatePath(sh.position, p, all, reachPath)
+                && reachPath.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
+            if (Whole(at)) { note = "; the ship's walking map reaches it"; return at; }
+            foreach (float r in new[] { 3f, 6f, 10f, 15f })
+                for (int k = 0; k < 12; k++)
+                {
+                    float a = k * Mathf.PI / 6f;
+                    var p = at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
+                    if (!UnityEngine.AI.NavMesh.SamplePosition(p, out var ph, 4f, all) || !Whole(ph.position)) continue;
+                    note = $"; not joined to the ship's walking map there, so moved {(ph.position - at).magnitude:F1} m to where it is";
+                    return ph.position;
+                }
+            if (UnityEngine.AI.NavMesh.CalculatePath(sh.position, at, all, reachPath) && reachPath.corners.Length > 1
+                && (reachPath.corners[reachPath.corners.Length - 1] - at).magnitude < 20f)
+            {
+                var end = reachPath.corners[reachPath.corners.Length - 1];
+                note = $"; the ship's walking map gets within {(end - at).magnitude:F1} m ({reachPath.status}), the line ends there";
+                return end;
+            }
+            note = $"; no path from the ship ({reachPath.status}) within 15 m of it";
             return at;
         }
 

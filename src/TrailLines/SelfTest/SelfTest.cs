@@ -310,6 +310,11 @@ namespace TrailLinesMod
                 yield return Scan();
                 bool dropOk = dropSpot == null ? !tr.LastRoutes.Any(x => x.name.Contains("dropship"))
                     : tr.LastRoutes.Any(x => x.name == "ship to the dropship");
+                if (dropSpot != null && ship != null)
+                {
+                    var dr = Router.Route(ship.Value, dropSpot.Value, HazardSet.Collect(Plugin.HazardMargin.Value), Plugin.MaxDetour.Value);
+                    Fact("dropship_route", dr == null ? "none: " + Router.LastFail : $"{dr.Length:F0} m{(dr.Partial ? $", partial, finished {dr.Finish} ({dr.Why})" : "")}");
+                }
                 Check("dropship_lines", dropOk, $"dropship at {dropSpot}: {Names(tr)}");
                 Line(Route.ShipToDropship, false, LineAccess.Disabled); Line(Route.DropshipToShip, false, LineAccess.Disabled); Line(Route.PlayerToDropship, false, LineAccess.Disabled);
                 yield return new WaitForSeconds(life);
