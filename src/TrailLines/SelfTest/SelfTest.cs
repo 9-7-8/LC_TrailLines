@@ -302,10 +302,14 @@ namespace TrailLinesMod
                     && Shop.Typed("player to drop ship")?.route == Route.PlayerToDropship && Shop.Typed("dropship -> ship")?.route == Route.DropshipToShip
                     && Shop.Get(Route.ShipToMain, true) == null && Shop.All.Count == 12 && Shop.Typed("moons") == null,
                     $"typed names: {typed}");
-                yield return new WaitForSeconds(2.5f);   // 0.6.1: the monitor redraws its lines after a line's setting changes
+                // 0.6.9: back on the test spot first. The smoke test (or a monster) can have moved the player since
+                // test_spot_stable, and a player near the ship or off the walking map has no "you to ..." line
+                // (1 failed run in 4 on Vow with 0.6.8). The 2.5 s also lets the monitor redraw after a setting change (0.6.1).
+                string moved1 = BackOnSpot(p, worst);
+                yield return new WaitForSeconds(2.5f);
                 yield return Scan();
                 Check("store_not_bought", listed && !tr.LastRoutes.Any(x => x.name.Contains("main entrance")) && mon.LineCount == wantMon - 1,
-                    $"not bought: for sale {listed}, {tr.LineCount} scan lines ({Names(tr)}), {mon.LineCount} monitor lines; store page: {page.Replace("\n", " | ")}");
+                    $"not bought: for sale {listed}, {tr.LineCount} scan lines ({Names(tr)}), {mon.LineCount} monitor lines; {moved1}; left out: {(tr.LeftOut.Count == 0 ? "nothing" : string.Join("; ", tr.LeftOut))}; store page: {page.Replace("\n", " | ")}");
                 yield return new WaitForSeconds(life);
                 Shop.SetBought(sm, true);
                 yield return null; yield return null;
@@ -320,9 +324,11 @@ namespace TrailLinesMod
 
                 // 2b. every outdoor line switched on, for all three colours in one picture
                 Line(Route.ShipToFire, false, LineAccess.Enabled); Line(Route.PlayerToMain, false, LineAccess.Enabled);
+                string moved2 = BackOnSpot(p, worst);
+                yield return new WaitForSeconds(1f);
                 yield return Scan();
                 int want = (nearMain ? 1 : 3) + fires;
-                Check("outside_all_lines", tr.LineCount == want, $"{tr.LineCount} lines (expected {want}): {Names(tr)}");
+                Check("outside_all_lines", tr.LineCount == want, $"{tr.LineCount} lines (expected {want}): {Names(tr)}; {moved2}; left out: {(tr.LeftOut.Count == 0 ? "nothing" : string.Join("; ", tr.LeftOut))}");
                 var toMain = tr.LastRoutes.FirstOrDefault(x => x.name == "you to the main entrance").route;
                 if (toMain != null) { Face(p, toMain.Corners); yield return new WaitForSeconds(0.4f); }
                 yield return FixedShot(Path.Combine(shots, $"{moon}-1b-outside-all.png"), "outside_all");
@@ -604,6 +610,15 @@ namespace TrailLinesMod
                 Physics.Raycast(new Vector3(v.x, v.y + 3f, v.z), Vector3.down, out var hit, 6f, mask, QueryTriggerInteraction.Ignore) ? Mathf.Abs(v.y - hit.point.y) : 3f;
 
             static string Name(Collider c) => c == null ? "?" : $"{c.name} ({LayerMask.LayerToName(c.gameObject.layer)}{(c.transform.parent != null ? ", in " + c.transform.parent.name : "")})";
+
+            /// <summary>Puts the player back on the test spot if something moved them more than 2 m from it; says what it found.</summary>
+            static string BackOnSpot(GameNetcodeStuff.PlayerControllerB p, Vector3 spot)
+            {
+                float off = (p.transform.position - spot).magnitude;
+                if (off <= 2f) return $"player {off:F1} m from the test spot";
+                p.TeleportPlayer(spot);
+                return $"player was {off:F1} m from the test spot: put back";
+            }
 
             static IEnumerator Scan()
             {
