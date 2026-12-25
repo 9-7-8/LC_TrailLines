@@ -24,9 +24,14 @@ namespace TrailLinesMod
         internal static int LastEnteredId =>
             lastId >= 0 && StartOfRound.Instance != null && StartOfRound.Instance.randomMapSeed == lastSeed ? lastId : -1;
         static EntranceTeleport[] all;
+        /// <summary>The doors are looked for again after this long (a mod may add one after landing).</summary>
+        const float DoorsStaleSeconds = 10f;
+        /// <summary>The game's number for the mineshaft interior (RoundManager.currentDungeonType).</summary>
+        const int MineshaftDungeon = 4;
         static float foundAt = -999f;
         static int foundLevel = -1;
 
+        /// <summary>The local player went through a facility door: remember which, for the line back to it.</summary>
         [HarmonyPostfix, HarmonyPatch(typeof(EntranceTeleport), nameof(EntranceTeleport.TeleportPlayer))]
         static void Used(EntranceTeleport __instance)
         {
@@ -38,7 +43,7 @@ namespace TrailLinesMod
         static void Refresh()
         {
             int level = StartOfRound.Instance != null ? StartOfRound.Instance.currentLevelID : -1;
-            bool stale = all == null || level != foundLevel || Time.time - foundAt > 10f;
+            bool stale = all == null || level != foundLevel || Time.time - foundAt > DoorsStaleSeconds;
             if (!stale) foreach (var d in all) if (d == null) { stale = true; break; }
             if (!stale) return;
             all = Object.FindObjectsOfType<EntranceTeleport>();
@@ -70,9 +75,9 @@ namespace TrailLinesMod
         }
 
         static ItemDropship dropship;
-        /// <summary>0.6.2: how far the landing spot is from the walking map (for the game test).</summary>
+        /// <summary>How far the landing spot is from the walking map (for the game test).</summary>
         internal static string DropshipSnap = "";
-        /// <summary>Where the dropship lands, on the ground, or null on a moon without one (0.6.0). ItemDropship sits on the
+        /// <summary>Where the dropship lands, on the ground, or null on a moon without one. ItemDropship sits on the
         /// animated "ItemShip", which flies in and out; its parent ("ItemShipAnimContainer", read from Experimentation's level
         /// file) stays at the landing spot, so that is used whether the dropship has landed or not. Without a parent, only a
         /// landed dropship's own place counts.</summary>
@@ -91,8 +96,8 @@ namespace TrailLinesMod
             foreach (var h in Physics.RaycastAll(at + Vector3.up * 3f, Vector3.down, 60f, mask, QueryTriggerInteraction.Ignore))
                 if (!h.transform.IsChildOf(dropship.transform) && h.point.y > best) best = h.point.y;
             if (best > float.MinValue) at.y = best;
-            // 0.6.2: onto the walking map. On Vow no line was drawn: the routes snap their ends to it within 6 m, and
-            // the landing spot was further away from it (the landed dropship carves its own NavMesh obstacle into it too).
+            // Onto the walking map: the routes snap their ends to it within 6 m, and the landing spot can be further away
+            // than that (Vow; the landed dropship carves its own NavMesh obstacle into it too).
             // Looked for in wider circles, up to 20 m.
             DropshipSnap = "not on the walking map within 20 m";
             foreach (float r in new[] { 2f, 6f, 12f, 20f })
@@ -109,9 +114,9 @@ namespace TrailLinesMod
         static string reachNote = "";
         static readonly UnityEngine.AI.NavMeshPath reachPath = new UnityEngine.AI.NavMeshPath();
 
-        /// <summary>0.6.3: a spot by the landing spot that the walking map joins to the ship. On Vow 0.6.2's spot was on the
-        /// walking map (0.3 m) and still no line was drawn, so most likely the game found no path from the ship to it (a piece
-        /// of the walking map of its own; the game test's dropship_route fact says). Tried: the spot; else the nearest point in rings 3 to 15 m around it with a whole path from the
+        /// <summary>A spot by the landing spot that the walking map joins to the ship. On Vow the landing spot is on the
+        /// walking map and still no path leads to it from the ship (a piece of the walking map of its own; the game test's
+        /// dropship_route fact says). Tried: the spot; else the nearest point in rings 3 to 15 m around it with a whole path from the
         /// ship; else the end of a part-way path if it ends within 20 m; else the spot as it is. Worked out again only when
         /// the ship or the spot moves.</summary>
         static Vector3 Reachable(Vector3 at)
@@ -159,7 +164,7 @@ namespace TrailLinesMod
         internal static Vector3 ThroughElevator(Vector3 you, Vector3 door)
         {
             var rm = RoundManager.Instance;
-            if (rm == null || rm.currentDungeonType != 4) return door;
+            if (rm == null || rm.currentDungeonType != MineshaftDungeon) return door;
             if (elevator == null) elevator = Object.FindObjectOfType<MineshaftElevatorController>();
             if (elevator == null || elevator.elevatorTopPoint == null || elevator.elevatorBottomPoint == null) return door;
             float top = elevator.elevatorTopPoint.position.y;

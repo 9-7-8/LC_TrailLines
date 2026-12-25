@@ -4,14 +4,14 @@ using UnityEngine;
 
 namespace TrailLinesMod
 {
-    /// <summary>Lines on the ship's monitor (her ask, 2026-12-08: "add our lines to the ships show monitor too"), so the player
+    /// <summary>Lines on the ship's monitor, so the player
     /// on the ship can talk people out. While the ship is landed, the radar map shows: the main entrance to the ship (blue),
     /// the ship to each fire exit (red), and, while the player or radar booster the monitor follows is outside, the way from them to
     /// the ship (blue, worked out again every couple of seconds). Inside the facility the game already draws its own line from the
     /// followed player to the main entrance, so this adds nothing there. Same routes as the scan lines (around quicksand, water,
     /// death pits and mines). The lines are copies of the game's own radar line (its dotted material, width and layer), tinted, so
     /// only the radar camera sees them; nothing is drawn in the world and nothing is sent.
-    /// 0.4.1 (her ask 2026-12-12: "arrows showing which way is to the facility and which is to the ship"): arrowheads lie along
+    /// Arrowheads lie along
     /// each line every few metres, sized by the radar camera's zoom. Towards the facility: a single v in the door's colour;
     /// towards the ship: a double v in the ship's colour. A line between the ship and a door alternates the two. They are two
     /// meshes per line (one per look), rebuilt only when the line or the zoom changes.</summary>
@@ -87,18 +87,18 @@ namespace TrailLinesMod
             if (!Ready(screen)) { ClearAll(); return; }
 
             int now = sor.randomMapSeed * 31 + sor.currentLevelID;
-            // 0.5.0: each monitor line goes with the outside line(s) the crew has (Shop)
+            // each monitor line goes with the outside line(s) the crew has (Shop)
             bool mainShip = Plugin.MonitorMainToShip.Value && (Shop.Has(Route.MainToShip, false) || Shop.Has(Route.ShipToMain, false));
             bool fireShip = Plugin.MonitorFireExits.Value && (Shop.Has(Route.ShipToFire, false) || Shop.Has(Route.FireToShip, false));
             bool followed = Plugin.MonitorFollowed.Value && Shop.Has(Route.PlayerToShip, false);
-            // a tuple, compared value by value: nothing is built each frame (0.6.7 made a string of these every frame)
+            // a tuple, compared value by value: nothing is built each frame
             var settings = (mainShip, fireShip, followed, Plugin.MonitorMainToShip.Value, Plugin.MonitorFireExits.Value, Plugin.MonitorFollowed.Value,
                 Plugin.MainColor.Value, Plugin.ShipColor.Value, Plugin.FireColor.Value, Plugin.TwoWayArrows.Value);
             if (now != landing || settings != settingsSeen)
             {
                 ClearAll();
                 landing = now; settingsSeen = settings;
-                followAt = 0f;   // 0.6.1: the followed player's line comes back at once, not up to 2 s later
+                followAt = 0f;   // the followed player's line comes back at once, not up to 2 s later
                 hazards = HazardSet.Collect(Plugin.HazardMargin.Value);
                 var ship = Doors.ShipDoor();
                 if (ship != null)

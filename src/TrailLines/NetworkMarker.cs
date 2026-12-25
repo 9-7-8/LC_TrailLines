@@ -25,6 +25,7 @@ namespace TrailLinesMod
             }
         }
 
+        /// <summary>The network manager is ready: add the marker prefab before any lobby is hosted or joined.</summary>
         [HarmonyPostfix, HarmonyPatch(typeof(GameNetworkManager), "Start")]
         static void Register()
         {

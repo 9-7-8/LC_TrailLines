@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.9
+- Code clean-up; no change in behaviour.
+
 ## 0.6.8
 - Lighter on the game, with the same lines. A very steep stretch that a line can't get around is now marked once; before, it was marked again on every pass and every 2 seconds for the ship's monitor, so routes got slower the longer a landing went on, and each pass was spent on the same stretch instead of the next hazard.
 - The ship's monitor no longer works out the followed player's line again every 2 seconds while they stand still (within 1 m), and no longer builds a piece of text every frame to see whether a setting changed.

@@ -6,14 +6,14 @@ using UnityEngine;
 
 namespace TrailLinesMod
 {
-    /// <summary>Trail Lines: scan, and glowing lines along the ground show the way: outside between the ship, the main
-    /// entrance, the fire exits, the dropship and you; inside the facility from you to the main entrance and the fire exits.
-    /// Each of the 12 lines (10 outside, 2 inside, 0.6.0) is Enabled, sold in the terminal store (the default) or Disabled. They stay a couple of seconds, then fade. Outdoor routes
-    /// go around quicksand, deep water, death pits and mines. Everything is drawn on your own screen; everyone in the lobby
-    /// needs the mod.</summary>
-    /// <summary>What a line is drawn with (0.4.0, her ask 2026-12-12: v shapes instead of dots, inside and outside separately).</summary>
+    /// <summary>What a line is drawn with: v shapes or dots, set for inside and outside separately.</summary>
     public enum MarkerShape { Arrows, Dots }
 
+    /// <summary>Trail Lines: scan, and glowing lines along the ground show the way: outside between the ship, the main
+    /// entrance, the fire exits, the dropship and you; inside the facility from you to the main entrance and the fire exits.
+    /// Each of the 12 lines (10 outside, 2 inside) is Enabled, sold in the terminal store (the default) or Disabled. They
+    /// stay a couple of seconds, then fade. Outdoor routes go around quicksand, deep water, death pits and mines.
+    /// Everything is drawn on your own screen; everyone in the lobby needs the mod.</summary>
     [BepInPlugin(Guid, Name, Version)]
     [BepInDependency("evaisa.lethallib")]
     [BepInDependency(Shop.SectionsGuid, BepInDependency.DependencyFlags.SoftDependency)]
@@ -21,7 +21,7 @@ namespace TrailLinesMod
     [BepInDependency(LobbyCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.6.8";
+        public const string Guid = "nine78.traillines", Name = "Trail Lines", Version = "0.6.9";
         internal const string Description = "Scan to see glowing lines on the ground: outside between the ship, the main entrance, the fire exits, the dropship and you; inside from you to the exits. Each of the 12 lines is Enabled, sold in the terminal store (TRAIL LINES, the default) or Disabled; the host's settings count. Arrows show the way: a single v to the facility, a double v to the ship. Routes avoid quicksand and water.";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, OnScan, OnMonitor, MonitorMainToShip, MonitorFireExits, MonitorFollowed, AvoidQuicksand, AvoidWater, AvoidDeathPits, AvoidMines, AvoidSteep, TwoWayArrows;
@@ -48,8 +48,8 @@ namespace TrailLinesMod
             MonitorFollowed = Config.Bind("Monitor", "FollowedToShip", true,
                 "On the ship's monitor, once the crew has Player -> Ship (outside): while the player (or radar booster) the monitor follows is outside, the way from them to the ship (blue), updated every couple of seconds. Inside the facility the game already draws its own line to the main entrance.");
 
-            // 0.5.0: one Enabled / Store / Disabled setting and a price for each line, in [Outside lines] and [Inside lines]
-            // (they replace 0.4.x's [Lines] switches and UnlockedBy / StorePrice, whose keys are dropped below)
+            // one Enabled / Store / Disabled setting and a price for each line, in [Outside lines] and [Inside lines]
+            // (older versions' [Lines] switches, UnlockedBy and StorePrice are dropped from the file below)
             var live = new System.Collections.Generic.List<string>();
             Shop.Bind(Config, live);
 

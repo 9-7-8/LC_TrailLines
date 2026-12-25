@@ -5,13 +5,13 @@
     <RootNamespace>TrailLinesMod</RootNamespace>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>0.6.8</Version>
+    <Version>0.6.9</Version>
     <!-- no debug file: it would put this PC's folder path inside the DLL -->
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <GameManaged>C:\Program Files (x86)\Steam\steamapps\common\Lethal Company\Lethal Company_Data\Managed</GameManaged>
-    <!-- soft dependencies, only read from (never written to) the Extermination Company Modpack profile (was Friends Pack); not shipped -->
+    <!-- soft dependencies, only read from (never written to) the Extermination Company Modpack profile; not shipped -->
     <Pack>$(APPDATA)\Thunderstore Mod Manager\DataFolder\LethalCompany\profiles\Extermination Company Modpack</Pack>
     <!-- that profile is gone on the laptop: then its newer copy (also only read from) -->
     <Pack Condition="!Exists('$(Pack)')">$(APPDATA)\Thunderstore Mod Manager\DataFolder\LethalCompany\profiles\Extermination Company Modpack 5</Pack>

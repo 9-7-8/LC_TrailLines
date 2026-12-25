@@ -17,7 +17,7 @@ namespace TrailLinesMod
     public enum LineAccess { Enabled, Store, Disabled }
 
     /// <summary>The routes. Outside (scans made outside): the ship, the main entrance, the fire exits, the dropship and you.
-    /// Inside the facility (0.6.0, the owner's pick 2026-12-23): only you to the main entrance and you to the fire exits.</summary>
+    /// Inside the facility: only you to the main entrance and you to the fire exits.</summary>
     internal enum Route { ShipToMain, MainToShip, ShipToFire, FireToShip, PlayerToShip, PlayerToFire, PlayerToMain, PlayerToDropship, ShipToDropship, DropshipToShip }
 
     /// <summary>One store purchase: a route, outside or inside.</summary>
@@ -32,12 +32,11 @@ namespace TrailLinesMod
         public string SaveName => (Inside ? "Inside/" : "Outside/") + Key;
     }
 
-    /// <summary>The lines are sold one by one (0.5.0, the owner's ask 2026-12-23: "the line mod needs clearer descriptions for
-    /// the store purchase, and it needs its own store purchase header"). Each line (10 outside, 2 inside since 0.6.0) has a setting, Enabled, Store or
+    /// <summary>The lines are sold one by one. Each line (10 outside, 2 inside) has a setting, Enabled, Store or
     /// Disabled, and a price; only the host's count. A Store line works once the crew has bought it at the terminal: a
     /// ship-wide purchase, made by the host, saved with the ship, sent to every player, and lost when the crew is fired, like
     /// the game's own ship upgrades. The lines for sale are listed in the store's item list, in their own TRAIL LINES section
-    /// when Store Sections is installed (as Pegasus 0.6.19 does). LethalLib's unlockables aren't used for them: they're
+    /// when Store Sections is installed (as Pegasus does). LethalLib's unlockables aren't used for them: they're
     /// registered at start-up, so a player whose own settings differed from the host's would have a different list of ship
     /// unlockables, and the game matches those by their place in the list. 0.4.x's single "Trail Lines" unlockable stays
     /// registered (never for sale) so that list keeps its length for saves made with it.</summary>
@@ -243,6 +242,7 @@ namespace TrailLinesMod
         [HarmonyPatch(typeof(Terminal))]
         internal static class TerminalPatches
         {
+            /// <summary>The terminal's words for the lines: answered here, before the game's own parser guesses another word.</summary>
             [HarmonyPrefix, HarmonyPatch("ParsePlayerSentence"), HarmonyPriority(Priority.High)]
             static bool Parse(Terminal __instance, ref TerminalNode __result)
             {
@@ -311,6 +311,7 @@ namespace TrailLinesMod
             SendToAll();
         }
 
+        /// <summary>The game saved: the host keeps the bought lines in the same save file.</summary>
         [HarmonyPostfix, HarmonyPatch(typeof(GameNetworkManager), "SaveGame")]
         static void Save()
         {
@@ -342,6 +343,7 @@ namespace TrailLinesMod
         }
 
         // ---------------- the host's settings and purchases to every player ----------------
+        /// <summary>A lobby has started: forget the last host's answers, and listen for (host: answer) this one's.</summary>
         [HarmonyPostfix, HarmonyPatch(typeof(StartOfRound), "Start")]
         static void Hook()
         {
@@ -374,6 +376,7 @@ namespace TrailLinesMod
             }
         }
 
+        /// <summary>The lobby is closing: stop listening, so the next lobby's handlers are the only ones.</summary>
         [HarmonyPrefix, HarmonyPatch(typeof(StartOfRound), "OnDestroy")]
         static void Unhook()
         {

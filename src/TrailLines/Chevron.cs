@@ -3,11 +3,13 @@ using UnityEngine;
 
 namespace TrailLinesMod
 {
-    /// <summary>The two arrow looks (0.4.1, her ask 2026-12-12: "arrows showing which way is to the facility and which is to
-    /// the ship"). Towards the facility (main entrance or fire exit): one v, in that door's colour. Towards the ship: two v's
-    /// one behind the other, in the ship's colour. Same v as 0.4.0's arrow, flat, pointing forward.</summary>
+    /// <summary>The two arrow looks, which tell the way to the facility from the way to the ship. Towards the facility
+    /// (main entrance or fire exit): one v, in that door's colour. Towards the ship: two v's one behind the other, in the
+    /// ship's colour. Both are flat and point forward.</summary>
     internal static class Chevron
     {
+        // one v, as shares of its width: half its span, where its arms end and its tip sits, how thick the arms are,
+        // and how far each of the ship's two v's is moved from the middle
         const float Half = 0.5f, Back = -0.25f, Tip = 0.25f, Thick = 0.22f, TwinShift = 0.17f;
 
         /// <summary>Adds one look (twin: the ship's double v) at <paramref name="at"/>, lying in the plane of <paramref name="up"/>,

@@ -71,8 +71,7 @@ namespace TrailLinesMod
             Add(new Hazard { Kind = kind, Col = c, Convex = convex, Area = b });
         }
 
-        /// <summary>A very steep stretch of ground a line would climb (her ask 2026-12-12: "avoid very steep slopes
-        /// entirely"), found by Router while it routes. A circle over the stretch, so the usual detours go around it.</summary>
+        /// <summary>A very steep stretch of ground a line would climb, found by Router while it routes. A circle over the stretch, so the usual detours go around it.</summary>
         internal void AddSteep(Vector3 center, float radius)
         {
             float r = Mathf.Clamp(radius, 1.5f, 15f);

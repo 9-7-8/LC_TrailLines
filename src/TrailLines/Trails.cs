@@ -20,7 +20,7 @@ namespace TrailLinesMod
 
         /// <summary>Inside: drawn inside the facility (InsideMarkers). Back: the line starts at the entrance (main entrance to
         /// the ship), so its arrows point back along it, towards the entrance. Ship: +1 when the line ends at the ship, -1 when
-        /// it starts there, 0 otherwise; Door: the facility door at its other end, if any (0.4.1's two arrow looks).</summary>
+        /// it starts there, 0 otherwise; Door: the facility door at its other end, if any (for the two arrow looks).</summary>
         sealed class Job { public Vector3 From, To; public DoorKind Kind; public string Key; public string Name; public bool Inside, Back; public int Ship; public DoorKind? Door; }
         sealed class Line { public GameObject Root; public readonly List<Transform> Dots = new List<Transform>(); public readonly List<bool> Gap = new List<bool>(); public DoorKind Kind; public bool Arrows; }
 
@@ -41,7 +41,7 @@ namespace TrailLinesMod
         internal int ActiveDots { get { int n = 0; foreach (var l in lines) foreach (var d in l.Dots) if (d.gameObject.activeSelf) n++; return n; } }
         internal int LineCount => lines.Count;
         internal readonly List<(string name, Router.Result route)> LastRoutes = new List<(string, Router.Result)>();
-        /// <summary>0.6.4: the lines the last scan left out and why (for the game test).</summary>
+        /// <summary>The lines the last scan left out and why (for the game test).</summary>
         internal readonly List<string> LeftOut = new List<string>();
         internal HazardSet LastHazards => hazards;
         internal Material MaterialFor(DoorKind k) => k == DoorKind.Main ? mainMat : k == DoorKind.Ship ? shipMat : k == DoorKind.Dropship ? dropMat : fireMat;
@@ -105,9 +105,9 @@ namespace TrailLinesMod
             foreach (var d in outsideDoors) if (d.Kind == DoorKind.Main) mainOut = d;
             int landing = sor.randomMapSeed * 31 + sor.currentLevelID;
             if (landing != shipRoutesFor) { shipRoutes.Clear(); shipRoutesFor = landing; }
-            // 0.5.0: each route is a line of its own (Shop); the host's settings and the crew's purchases decide.
-            // 0.6.0: inside the facility only you to the main entrance and you to the fire exits (the owner's pick); the
-            // ship and dropship lines are outside lines only.
+            // Each route is a line of its own (Shop); the host's settings and the crew's purchases decide.
+            // Inside the facility only you to the main entrance and you to the fire exits; the ship and dropship lines
+            // are outside lines only.
             if (p.isInsideFactory)
             {
                 var doors = Doors.Get(outside: false);
@@ -139,7 +139,7 @@ namespace TrailLinesMod
             if (H(Route.PlayerToFire))
                 foreach (var d in outsideDoors)
                     if (d.Kind == DoorKind.Fire && (d.Position - you).magnitude >= 20f) Add(you, d, null, $"you to fire exit {d.Id}");
-            // 0.6.0: the dropship's landing spot, on moons that have one (whether it has landed or not)
+            // the dropship's landing spot, on moons that have one (whether it has landed or not)
             bool toDrop = H(Route.ShipToDropship), dropToShip = H(Route.DropshipToShip), youToDrop = H(Route.PlayerToDropship);
             if (toDrop || dropToShip || youToDrop)
             {
@@ -155,7 +155,7 @@ namespace TrailLinesMod
             }
         }
 
-        /// <summary>The main entrance to the ship (worked out once per landing). Both ways bought: 0.4.1's line, arrows of both
+        /// <summary>The main entrance to the ship (worked out once per landing). Both ways bought: one line, arrows of both
         /// looks alternating; one way: blue to the ship, or green to the main entrance.</summary>
         void MainShip(Vector3 main, Vector3 ship, bool toShip, bool toMain)
         {
@@ -164,8 +164,8 @@ namespace TrailLinesMod
             else jobs.Add(new Job { From = main, To = ship, Kind = DoorKind.Main, Key = "main-ship", Name = "ship to the main entrance", Back = true });
         }
 
-        /// <summary>The ship to a fire exit or the dropship's landing spot (worked out once per landing). Both ways: 0.4.1's
-        /// line; one way: to the place in its colour (red, or the dropship's amber), or blue to the ship.</summary>
+        /// <summary>The ship to a fire exit or the dropship's landing spot (worked out once per landing). Both ways: one line with both
+        /// looks; one way: to the place in its colour (red, or the dropship's amber), or blue to the ship.</summary>
         void ShipAnd(Vector3 ship, Spot place, bool toPlace, bool toShip, string key, string name)
         {
             if (toPlace && toShip) Add(ship, place, key, $"ship to {name}", fromShip: true);
@@ -174,8 +174,17 @@ namespace TrailLinesMod
         }
 
         void Add(Vector3 from, Spot to, string key, string name, bool inside = false, bool fromShip = false) =>
-            jobs.Add(new Job { From = from, To = Doors.ThroughElevator(from, to.Position), Kind = to.Kind, Key = key, Name = name, Inside = inside,
-                Ship = fromShip ? -1 : 0, Door = fromShip ? to.Kind : (DoorKind?)null });
+            jobs.Add(new Job
+            {
+                From = from,
+                To = Doors.ThroughElevator(from, to.Position),
+                Kind = to.Kind,
+                Key = key,
+                Name = name,
+                Inside = inside,
+                Ship = fromShip ? -1 : 0,
+                Door = fromShip ? to.Kind : (DoorKind?)null
+            });
 
         /// <summary>A line to the ship (kind Ship): from a door (door) or from you.</summary>
         void AddTo(Vector3 from, Vector3 to, DoorKind kind, string key, string name, bool back = false, DoorKind? door = null) =>
@@ -204,10 +213,10 @@ namespace TrailLinesMod
             shownAt = Time.time;
         }
 
-        /// <param name="ship">0.4.1's two looks, when not 0: arrows towards the ship (+1: it's at the line's end, -1: at its start)
+        /// <param name="ship">The two looks, when not 0: arrows towards the ship (+1: it's at the line's end, -1: at its start)
         /// are double v's in the ship's colour; on a line that joins the ship and a door, every other arrow is a single v
         /// pointing to that door, in the door's colour.</param>
-        /// <param name="gaps">0.4.3: segments off the walking map (a partial route's straight finish or bridge): small dots, twice
+        /// <param name="gaps">Segments off the walking map (a partial route's straight finish or bridge): small dots, twice
         /// as close, in the line's colour, left where they are unless a floor is right under them (stairs).</param>
         Line Build(List<Vector3> corners, HashSet<int> gaps, DoorKind kind, bool arrows, bool back, int ship = 0, DoorKind? door = null)
         {
@@ -244,7 +253,7 @@ namespace TrailLinesMod
                     }
                     // sit on the ground: the walking map's straight segments cut through bumps, dips and steep slopes
                     Ground(pos, mask, out pos, out var normal, out var skip);
-                    if (skip) { next += spacing; continue; }   // 0.4.5: every spot near here is inside something solid
+                    if (skip) { next += spacing; continue; }   // every spot near here is inside something solid
                     var dot = new GameObject(arrows ? "Arrow" : "Dot") { layer = layer };
                     dot.transform.SetParent(line.Root.transform, false);
                     dot.transform.position = pos + normal * lift;
@@ -279,23 +288,24 @@ namespace TrailLinesMod
             return line;
         }
 
-        /// <summary>Where a marker sits: on the walking map near the point first (it follows the ground, also on slopes too
-        /// steep for 0.3.1's short ray, which left dots buried in hills or floating over dips), then on the real floor just
-        /// under that. Falls back on 0.3.1's ray. The normal is the floor's slope (up when nothing was hit).
-        /// 0.4.4: the walking map can reach under solid things (Experimentation's NavMesh runs on the ground inside the
-        /// solid end of the raised railway bridge, 1.7 m under its top), so a spot with something solid over it and nothing
-        /// open in between is not used: the floor straight under the line, else the top of what it is in.
-        /// 0.4.5: the top is looked for over the walking-map spot first (Experimentation's NavMesh there lies on an invisible
-        /// box, navObstacle, inside the bridge, 1.7 m under the bridge's top, while the line between its corners runs in the
-        /// air beside the bridge's wall, where 0.4.4 found nothing); when nothing works the marker is left out (skip), a gap
-        /// in the line rather than a buried marker. And a third ray, 2 m down from the walking-map spot: on slopes of 40 to
-        /// 50 degrees next to the ship the NavMesh lies up to 1 m over the terrain, past the 0.6 m the first ray reached.
-        /// 0.6.3: where a line goes straight down into a dip and up the other side (Vow's ravine), the walking map's corners
-        /// are on the two rims and the straight bit between them runs through the air, more than 6 m over the ground in the
-        /// middle, out of reach of the walking-map snap and the short rays: 441 markers hung in the air there. With nothing
-        /// within 6 m, a long ray (40 m) down finds the ground under the line.</summary>
+        /// <summary>Ground, for callers that don't need to know a marker was left out.</summary>
         internal static bool Ground(Vector3 pos, int mask, out Vector3 at, out Vector3 normal) => Ground(pos, mask, out at, out normal, out _);
 
+        /// <summary>Where a marker sits: on the walking map near the point first (it follows the ground, also on slopes too
+        /// steep for a short ray straight down, which leaves dots buried in hills or floating over dips), then on the real
+        /// floor just under that. Falls back on the short ray. The normal is the floor's slope (up when nothing was hit).
+        /// - The walking map can reach under solid things (Experimentation's NavMesh runs on the ground inside the solid end
+        ///   of the raised railway bridge, 1.7 m under its top), so a spot with something solid over it and nothing open in
+        ///   between is not used: the floor straight under the line, else the top of what it is in.
+        /// - The top is looked for over the walking-map spot first (Experimentation's NavMesh there lies on an invisible
+        ///   box, navObstacle, inside the bridge, while the line between its corners runs in the air beside the bridge's
+        ///   wall); when nothing works the marker is left out (skip), a gap in the line rather than a buried marker.
+        /// - A third ray, 2 m down from the walking-map spot: on slopes of 40 to 50 degrees next to the ship the NavMesh
+        ///   lies up to 1 m over the terrain, past the 0.6 m the first ray reaches.
+        /// - Where a line goes straight down into a dip and up the other side (Vow's ravine), the walking map's corners are
+        ///   on the two rims and the straight bit between them runs through the air, more than 6 m over the ground in the
+        ///   middle, out of reach of the walking-map snap and the short rays. With nothing within 6 m, a long ray (40 m)
+        ///   down finds the ground under the line.</summary>
         internal static bool Ground(Vector3 pos, int mask, out Vector3 at, out Vector3 normal, out bool skip)
         {
             at = pos; normal = Vector3.up; skip = false;
@@ -325,10 +335,10 @@ namespace TrailLinesMod
         /// <summary>Spots the walking map put inside something solid and Ground moved (counted for the game test).</summary>
         internal static int InsideMoved, InsideSkipped;
 
-        /// <summary>Something solid within 3 m over the spot and a ray up from the spot hits nothing on the way to it: the
-        /// spot is inside it (rays don't hit a mesh from inside), not under a roof or a bridge.</summary>
         static readonly RaycastHit[] overhead = new RaycastHit[64];   // far more than 2.6 m of air can hold
 
+        /// <summary>Something solid within 3 m over the spot and a ray up from the spot hits nothing on the way to it: the
+        /// spot is inside it (rays don't hit a mesh from inside), not under a roof or a bridge.</summary>
         internal static bool Inside(Vector3 v, int mask)
         {
             // into a buffer kept for this: Ground asks for every metre of every route and every marker (RaycastAll made an array each time)
@@ -343,7 +353,7 @@ namespace TrailLinesMod
         static bool Floor(Vector3 from, float length, int mask, out RaycastHit hit, bool top = false) =>
             Physics.Raycast(from, Vector3.down, out hit, length, mask, QueryTriggerInteraction.Ignore) && (top || !Inside(hit.point, mask));
 
-        /// <summary>0.3.1's way, kept for the self-test's before/after count.</summary>
+        /// <summary>The plain short ray, kept for the self-test's before/after count.</summary>
         internal static Vector3 OldGround(Vector3 pos, int mask) =>
             Physics.Raycast(pos + Vector3.up * 1.2f, Vector3.down, out var hit, 2.6f, mask, QueryTriggerInteraction.Ignore) ? hit.point : pos;
 

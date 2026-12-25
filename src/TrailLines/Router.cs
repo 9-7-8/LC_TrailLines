@@ -23,8 +23,8 @@ namespace TrailLinesMod
             public int Detours, Unavoidable, PathQueries, SteepFound;
             /// <summary>The walking map doesn't join the two ends (NavMesh.CalculatePath gave PathPartial).</summary>
             public bool Partial;
-            /// <summary>0.4.3: how a partial route was finished: null when it wasn't partial; "next to the end", "next to the
-            /// start", "bridged" (a gap between two pieces of the walking map), or "short" (0.4.1's way: stops where the walking
+            /// <summary>How a partial route was finished: null when it wasn't partial; "next to the end", "next to the
+            /// start", "bridged" (a gap between two pieces of the walking map), or "short" (it stops where the walking
             /// map ends, with a straight bit only when that's within 15 m of the door).</summary>
             public string Finish;
             /// <summary>Segments not on the walking map, by the index of their end corner (corners[i-1] to corners[i]), and
@@ -59,19 +59,19 @@ namespace TrailLinesMod
             filter.SetAreaCost(water, Mathf.Max(WaterAreaCost, NavMesh.GetAreaCost(water)));
         }
 
-        /// <summary>A line from one spot to another. When the walking map doesn't join them (0.4.3; Experimentation's main
-        /// entrance in the full pack: all 22 routes to it partial, the main entrance to the ship 25 m long), the line is
+        /// <summary>Why the last Route gave no line (for the game test), or null.</summary>
+        internal static string LastFail;
+
+        /// <summary>A line from one spot to another. When the walking map doesn't join them (Experimentation's main
+        /// entrance in a big pack: every route to it partial), the line is
         /// finished: if the walking map gets within NearEnd of the far end, a straight bit to it; likewise at the start;
         /// otherwise the two pieces of the walking map are joined where they come nearest (up to MaxGap apart), each piece
         /// routed around hazards on its own. The straight bits are kept in Gaps.</summary>
-        /// <summary>0.6.3: why the last Route gave no line (for the game test), or null.</summary>
-        internal static string LastFail;
-
         internal static Result Route(Vector3 from, Vector3 to, HazardSet hz, float maxDetour) => Route(from, to, hz, maxDetour, true);
 
-        /// <summary>0.6.7: a start on a sliver of the walking map. On Experimentation a spot by the ship sometimes snaps onto
-        /// a piece a couple of metres across, 1 to 2 m from the ground's big piece (0.6.3: (-64,-30); 0.6.5: (-25,7); other
-        /// runs: the same spots routed whole). The line to the main entrance was then a 2 m stub ending in the open
+        /// <summary>A start on a sliver of the walking map. On Experimentation a spot by the ship sometimes snaps onto
+        /// a piece a couple of metres across, 1 to 2 m from the ground's big piece (seen at (-64,-30) and (-25,7); in other
+        /// runs the same spots routed whole). Without this the line to the main entrance was then a 2 m stub ending in the open
         /// ("short") or a 35 m straight bit through the air ("bridged"). When the start's piece doesn't get within NearEnd
         /// of the end, points up to 8 m round the start are tried; the one whose own walking map gets nearest the end (by
         /// more than 10 m) starts the line instead, after a short straight bit from the start.</summary>
@@ -113,10 +113,18 @@ namespace TrailLinesMod
                 {
                     var h = new Result
                     {
-                        Corners = new List<Vector3> { s }, Partial = true, Finish = rest.Partial ? "hopped, then " + rest.Finish : "hopped",
-                        Detours = rest.Detours, Unavoidable = rest.Unavoidable, PathQueries = rest.PathQueries + r.PathQueries, SteepFound = rest.SteepFound,
-                        HazardMeters = rest.HazardMeters, DirectLength = rest.DirectLength, DirectHazardMeters = rest.DirectHazardMeters,
-                        PlainLength = rest.PlainLength, PlainHazardMeters = rest.PlainHazardMeters,
+                        Corners = new List<Vector3> { s },
+                        Partial = true,
+                        Finish = rest.Partial ? "hopped, then " + rest.Finish : "hopped",
+                        Detours = rest.Detours,
+                        Unavoidable = rest.Unavoidable,
+                        PathQueries = rest.PathQueries + r.PathQueries,
+                        SteepFound = rest.SteepFound,
+                        HazardMeters = rest.HazardMeters,
+                        DirectLength = rest.DirectLength,
+                        DirectHazardMeters = rest.DirectHazardMeters,
+                        PlainLength = rest.PlainLength,
+                        PlainHazardMeters = rest.PlainHazardMeters,
                         Why = $"the start's piece gets within {(probe[probe.Count - 1] - t).magnitude:F1} m of the end; started {(better.Value - s).magnitude:F1} m away on a better-joined piece" + (rest.Why != null ? "; " + rest.Why : ""),
                     };
                     h.Corners.AddRange(rest.Corners);
@@ -208,7 +216,7 @@ namespace TrailLinesMod
 
         /// <summary>One piece on the walking map, around hazards: take the direct path; at the first hazard it crosses, try
         /// waypoints in two rings around it and keep the one whose two legs cost least; repeat. Never worse than the game's own
-        /// path. allowPartial: the piece itself doesn't reach its end (0.4.1's behaviour, kept for a gap too wide to join).</summary>
+        /// path. allowPartial: the piece itself doesn't reach its end (for a gap too wide to join).</summary>
         static List<Vector3> Walk(Vector3 s, Vector3 t, HazardSet hz, float maxDetour, Result r, Stopwatch sw, double deadline, bool allowPartial)
         {
             var direct = Leg(s, t, r, out bool partial);
@@ -302,8 +310,8 @@ namespace TrailLinesMod
         /// <summary>Walks a leg every metre on the real ground (Trails.Ground) and marks each stretch steeper than
         /// SteepSlopeAngle, at least 2 m long, as a steep-slope hazard, unless a hazard already covers it. Stairs are
         /// gentler than the default 45 degrees, so they stay usable. A stretch already marked is never marked again, also
-        /// when it is in skip (0.6.8: one judged unavoidable was added again on every round and every re-route, so the
-        /// monitor's hazard set grew all landing and each round was spent on the same stretch).</summary>
+        /// when it is in skip: one judged unavoidable would otherwise be added again on every round and every re-route, so
+        /// the monitor's hazard set would grow all landing and each round be spent on the same stretch.</summary>
         static void FindSteep(List<Vector3> leg, HazardSet hz, HashSet<int> skip, Result r)
         {
             int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
